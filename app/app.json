@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "元气运动搭子",
+    "slug": "yuanqi-sport-buddy",
+    "scheme": "yuanqi",
+    "userInterfaceStyle": "light",
+    "plugins": ["expo-router"],
+    "experiments": { "typedRoutes": true },
+    "web": { "bundler": "metro" }
+  }
+}
