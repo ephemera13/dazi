@@ -28,6 +28,7 @@ export function FeedbackForm({ id, onSubmit, loading = false, error }: Props) {
         <View style={s.row}>
           {[1, 2, 3, 4, 5].map((value) => (
             <Pressable
+              cssInterop={false}
               key={value}
               accessibilityRole="button"
               accessibilityLabel={value + ' 星'}

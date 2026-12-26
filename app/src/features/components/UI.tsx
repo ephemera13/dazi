@@ -66,7 +66,7 @@ type ButtonProps = {
   busy?: boolean;
   tone?: 'main' | 'quiet' | 'danger' | 'link';
 };
-/** 统一点击反馈、禁用和提交进度。 */
+/** 由原生 Pressable 直接处理动态样式，避免 NativeWind 丢失回调样式。 */
 export function Button({
   label,
   onPress,
@@ -81,6 +81,7 @@ export function Button({
   ];
   return (
     <Pressable
+      cssInterop={false}
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={locked}
@@ -118,6 +119,7 @@ export function Chip({
 }) {
   return (
     <Pressable
+      cssInterop={false}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected, disabled }}
