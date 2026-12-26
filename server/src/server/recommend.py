@@ -33,7 +33,7 @@ class ActionSpec:
 SPECS: tuple[ActionSpec, ...] = (
     ActionSpec(
         action_id="walk_10min",
-        title="慢走 10 分钟",
+        title="慢走",
         type="walk",
         duration_minutes=10,
         intensity="low",
@@ -41,7 +41,7 @@ SPECS: tuple[ActionSpec, ...] = (
     ),
     ActionSpec(
         action_id="stretch_8min",
-        title="全身拉伸 8 分钟",
+        title="全身拉伸",
         type="stretch",
         duration_minutes=8,
         intensity="low",
@@ -54,7 +54,7 @@ SPECS: tuple[ActionSpec, ...] = (
     ),
     ActionSpec(
         action_id="breathing_5min",
-        title="呼吸放松 5 分钟",
+        title="呼吸放松",
         type="breathing",
         duration_minutes=5,
         intensity="low",
@@ -67,7 +67,7 @@ SPECS: tuple[ActionSpec, ...] = (
     ),
     ActionSpec(
         action_id="mobility_10min",
-        title="关节活动度 10 分钟",
+        title="关节活动度",
         type="mobility",
         duration_minutes=10,
         intensity="low",
@@ -75,7 +75,7 @@ SPECS: tuple[ActionSpec, ...] = (
     ),
     ActionSpec(
         action_id="walk_20min",
-        title="快走 20 分钟",
+        title="快走",
         type="walk",
         duration_minutes=20,
         intensity="moderate",
@@ -83,7 +83,7 @@ SPECS: tuple[ActionSpec, ...] = (
     ),
     ActionSpec(
         action_id="light_strength_15min",
-        title="轻力量 15 分钟",
+        title="轻力量",
         type="light_strength",
         duration_minutes=15,
         intensity="moderate",
@@ -197,7 +197,7 @@ def build(
         actions.append(
             MicroAction(
                 action_id=spec.action_id,
-                title=spec.title,
+                title=f"{spec.title} {duration} 分钟",
                 type=spec.type,
                 duration_minutes=duration,
                 intensity=intensity,

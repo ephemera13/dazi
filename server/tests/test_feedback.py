@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from fastapi.testclient import TestClient
 
 
@@ -74,3 +76,29 @@ def test_feedback_unknown_user(client: TestClient) -> None:
     )
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "USER_NOT_FOUND"
+
+
+def test_recommendation_title_matches_duration(client: TestClient) -> None:
+    client.post(
+        "/api/v1/feedback",
+        json=_payload(
+            session_id="session-010",
+            perceived_intensity=5,
+            fatigue_after=5,
+            completed=True,
+            willing_to_repeat=False,
+        ),
+    )
+
+    response = client.get(
+        "/api/v1/recommendations/micro-actions",
+        params={"user_id": "demo_user_002", "limit": 3},
+    )
+    assert response.status_code == 200
+
+    actions = response.json()["data"]
+    assert actions
+    for action in actions:
+        matched = re.search(r"(\d+) 分钟", action["title"])
+        assert matched is not None
+        assert int(matched.group(1)) == action["duration_minutes"]

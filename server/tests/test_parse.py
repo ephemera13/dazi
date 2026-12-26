@@ -125,3 +125,24 @@ def test_explicit_hour_with_afternoon_default(client: TestClient) -> None:
     scheduled = datetime.fromisoformat(data["scheduled_at"])
     assert scheduled.date() == datetime.now(SHANGHAI).date()
     assert (scheduled.hour, scheduled.minute) == (16, 0)
+
+
+def test_find_partner_blocked_activity_falls_back(client: TestClient) -> None:
+    data = client.post(
+        "/api/v1/chat/parse",
+        json={"user_id": "demo_user_001", "text": "今晚想找人跑步"},
+    ).json()["data"]
+
+    assert data["intent"] == "find_partner"
+    constraints = data["partner_constraints"]
+    suitable = constraints["suitable_activities"]
+    avoid = constraints["avoid_activities"]
+
+    assert suitable
+    assert set(suitable) & set(avoid) == set()
+    assert "run" in avoid
+    assert "run" not in suitable
+    assert constraints["max_intensity"] == "low"
+    assert data["needs_clarification"] is True
+    assert data["clarification_question"]
+    assert "散步" in data["clarification_question"]

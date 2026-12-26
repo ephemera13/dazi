@@ -58,6 +58,8 @@ MAX_INTENSITY: dict[Level, str] = {
     Level.energetic: "high",
 }
 
+DEFAULT_SUITABLE = ("walk", "stretch")
+
 
 def _detect_activity(text: str) -> tuple[str | None, str | None]:
     for words, code, label in ACTIVITIES:
@@ -185,7 +187,7 @@ def _constraints(
     energy_level: Level,
     activity_code: str | None,
     safety_triggered: bool,
-) -> PartnerConstraints:
+) -> tuple[PartnerConstraints, bool]:
     max_intensity = MAX_INTENSITY[energy_level]
     if max_intensity == "low":
         avoid = ["run", "light_strength"]
@@ -193,17 +195,20 @@ def _constraints(
         avoid = ["light_strength"]
     else:
         avoid = []
-    if activity_code is not None:
+    blocked = False
+    if activity_code is not None and activity_code not in avoid:
         suitable = [activity_code]
     else:
-        suitable = ["walk", "stretch"]
-    return PartnerConstraints(
+        blocked = activity_code is not None
+        suitable = [item for item in DEFAULT_SUITABLE if item not in avoid]
+    constraints = PartnerConstraints(
         max_intensity=max_intensity,
         suitable_activities=suitable,
         avoid_activities=avoid,
         safety_triggered=safety_triggered,
         energy_level=energy_level,
     )
+    return constraints, blocked
 
 
 def parse(text: str, energy_level: Level) -> ParseResult:
@@ -229,6 +234,16 @@ def parse(text: str, energy_level: Level) -> ParseResult:
         if missing_slots:
             clarification = "想约在什么时候、做什么活动？我按你的状态帮你找合适的搭子。"
 
+    constraints = None
+    if intent is Intent.find_partner:
+        constraints, blocked = _constraints(
+            energy_level, activity_code, safety_result.triggered
+        )
+        if blocked:
+            if "activity" not in missing_slots:
+                missing_slots.append("activity")
+            clarification = "你现在更适合散步或拉伸，要不要换成轻一点的活动？"
+
     needs_clarification = bool(missing_slots)
     if safety_result.triggered:
         confidence = 0.95
@@ -238,12 +253,6 @@ def parse(text: str, energy_level: Level) -> ParseResult:
         confidence = 0.6
     else:
         confidence = 0.9
-
-    constraints = None
-    if intent is Intent.find_partner:
-        constraints = _constraints(
-            energy_level, activity_code, safety_result.triggered
-        )
 
     return ParseResult(
         intent=intent,
