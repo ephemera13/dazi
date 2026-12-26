@@ -23,14 +23,21 @@ ACTIVITIES: tuple[tuple[tuple[str, ...], str, str], ...] = (
     (("呼吸", "冥想"), "breathing", "呼吸"),
 )
 
-TIME_WORDS: tuple[tuple[tuple[str, ...], int, int], ...] = (
-    (("今晚", "今天晚上"), 19, 0),
-    (("明早", "明天早上"), 7, 1),
-    (("早上", "上午"), 9, 0),
-    (("中午",), 12, 0),
-    (("下午",), 15, 0),
-    (("晚上",), 19, 0),
+DATE_OFFSETS: tuple[tuple[tuple[str, ...], int], ...] = (
+    (("明早", "明天早上", "明天"), 1),
+    (("今晚", "今天晚上", "今天"), 0),
 )
+
+PERIOD_HOURS: tuple[tuple[tuple[str, ...], int], ...] = (
+    (("今晚", "今天晚上"), 19),
+    (("明早", "明天早上"), 7),
+    (("早上", "上午"), 9),
+    (("中午",), 12),
+    (("下午",), 15),
+    (("晚上",), 19),
+)
+
+PM_PERIODS = ("今晚", "今天晚上", "晚上", "下午")
 
 HOUR_PATTERN = re.compile(r"(\d{1,2})\s*[点时]")
 MINUTE_PATTERN = re.compile(r"[点时]\s*(\d{1,2})?\s*分?")
@@ -59,16 +66,50 @@ def _detect_activity(text: str) -> tuple[str | None, str | None]:
     return None, None
 
 
+def _first_match(text: str, words: tuple[str, ...]) -> tuple[int, str] | None:
+    """返回最左命中；同一起点时取更长的词。"""
+    best: tuple[int, str] | None = None
+    for word in words:
+        index = text.find(word)
+        if index < 0:
+            continue
+        if best is None or index < best[0] or (
+            index == best[0] and len(word) > len(best[1])
+        ):
+            best = (index, word)
+    return best
+
+
 def _detect_time(text: str) -> tuple[str | None, datetime | None]:
     today = datetime.now(SHANGHAI).date()
-    for words, hour, day_offset in TIME_WORDS:
-        for word in words:
-            if word in text:
-                target = today + timedelta(days=day_offset)
-                moment = datetime.combine(
-                    target, time(hour=hour), tzinfo=SHANGHAI
-                )
-                return word, moment
+
+    # 第 1 步：先定日期偏移，显式小时不再影响偏移。
+    day_offset = 0
+    date_word = None
+    for words, offset in DATE_OFFSETS:
+        found = _first_match(text, words)
+        if found is not None:
+            day_offset = offset
+            date_word = found[1]
+            break
+
+    # 第 2 步：时段词只提供默认小时。
+    period_word = None
+    period_hour = None
+    period_start = 0
+    period_end = 0
+    for words, hour in PERIOD_HOURS:
+        found = _first_match(text, words)
+        if found is not None:
+            period_word = found[1]
+            period_hour = hour
+            period_start = found[0]
+            period_end = found[0] + len(found[1])
+            break
+
+    target = today + timedelta(days=day_offset)
+
+    # 第 3 步：有显式小时就以它为准。
     hour_match = HOUR_PATTERN.search(text)
     if hour_match:
         hour = int(hour_match.group(1))
@@ -77,10 +118,27 @@ def _detect_time(text: str) -> tuple[str | None, datetime | None]:
         if minute_match and minute_match.group(1):
             minute = int(minute_match.group(1))
         if 0 <= hour <= 23 and 0 <= minute <= 59:
+            if period_word in PM_PERIODS and hour < 12:
+                hour += 12
+            clock = hour_match.group(0)
+            gap = text[period_end : hour_match.start()]
+            if period_word is not None and gap.strip() == "":
+                clock = text[period_start : hour_match.end()]
             moment = datetime.combine(
-                today, time(hour=hour, minute=minute), tzinfo=SHANGHAI
+                target, time(hour=hour, minute=minute), tzinfo=SHANGHAI
             )
-            return hour_match.group(0), moment
+            return clock, moment
+
+    # 第 4 步：没有显式小时才回落到时段词默认小时。
+    if period_hour is not None:
+        moment = datetime.combine(
+            target, time(hour=period_hour), tzinfo=SHANGHAI
+        )
+        return period_word, moment
+
+    if date_word is not None:
+        return date_word, None
+
     return None, None
 
 
