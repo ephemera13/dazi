@@ -408,8 +408,31 @@ A 的状态卡只有 3 档展示结论并已绑定颜色 token，B 内部仍保�
 2. **演示 token 形式**：是否统一走请求头、具体格式、`user_id` 与 token 的关系均未定；未定前按各接口现有 `user_id` 传参实现。
 3. **C 侧字段细节**：`partner_constraints` 字段是否够做匹配；候选搭子数据与匹配评分口径归 C；周报 `total_distance_km` 的数据由 C 提供，需 C 确认。
 4. **D 侧字段细节**：反馈表是否接受 `perceived_intensity`、`willing_to_repeat` 两个可选快选；周报改由 B 聚合、D 只渲染是否接受；前端内部枚举与后端枚举的映射由 D 适配层承担。
-5. **全队**：举报/拉黑的业务归属（A+B+D）。
+5. **全队**：举报/拉黑的业务归属（A+B+D）；B 侧已按 12.1 提供内存版接口占位，业务归属与对外效果仍未定。
 6. **A 侧**：CI 后端 job 补 `uv run pytest` 一步（现状见第 3 节）。
+
+## 12.1 v1.1 兼容扩展（只加不删）
+
+**动机**：D 前端把 `meta.version` 写死为 `v1.1`，一旦升级版本号会打断它的全部请求。因此本节的增补**不升 `meta.version`**（保持 `v1.1`），`algorithm_version` 也保持 `state-v1`；待 D 改为读取版本号并完成联调后，再统一在正式版本中升级。
+
+**兼容边界**：
+
+- 只加字段、只加接口；不删字段、不改任何现有响应字段与状态码。
+- 现有 8 个接口的请求结构与响应结构完全不变。
+
+**新增接口**：
+
+| 方法 | 路径 | 用途 | 调用方 |
+|---|---|---|---|
+| GET | /api/v1/anonymous/feed | 预审白名单匿名展示，返回 `{items:[...]}` | D |
+| POST | /api/v1/reports | 举报，按 `(user_id, target_type, target_id)` 幂等，重复返回 409 | A/D |
+| POST | /api/v1/blocks | 拉黑写入，仅进程内存生效，不影响 C 的匹配 | A/D |
+
+**新增可选字段**：`FeedbackRequest.completed_at`、`FeedbackRequest.buddy_id`，均可缺省，旧请求不受影响。
+
+**匿名展示约束**：每条只返回 `id`、`activity_type`、`intensity`、`content`、`created_at`、`anonymous`、`like_count`；不持有也不返回作者 ID，用户私人反馈不会自动进入该列表，只有预审白名单内容才会出现。
+
+**归属与业务效果**：举报与拉黑的业务归属、对外可见效果、与 C 匹配逻辑的联动仍待定，见第 12 节第 5 条；本节只提供内存版接口占位。
 
 ## 13. 冻结规则
 
