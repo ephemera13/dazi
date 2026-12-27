@@ -13,12 +13,12 @@ dazi/
 │       ├── storage/      # SQLite 与 SecureStore
 │       ├── stores/       # Zustand 全局状态
 │       └── theme/        # Token 与深浅色主题
-├── server/               # uv 基础环境与依赖，业务待 B/C 接入
+├── server/               # B 状态、解析、推荐、反馈与周报 Mock API
 ├── docs/                 # A 交付文档
 └── .github/              # CI
 ```
 
-`server/` 目前只有按《安装.md》第三节生成的 uv 基础文件与依赖锁文件，不包含 FastAPI 业务路由、数据库模型或统一 Mock API。这些内容由 B/C 后端部分负责，等接口范围确认后接入。
+`server/` 已接入 B 的 FastAPI Mock 服务、统一响应信封、数据契约和测试。C/D 的业务后端或本地数据仍按各自契约继续接入。
 
 ## 路由
 
@@ -26,7 +26,7 @@ dazi/
 |---|---|---|
 | `/` | 根据隐私决定分流 | 完成 |
 | `/privacy` | 授权、暂不开启、撤回 | 完成 |
-| `/status` | 今日状态卡和未授权空态 | A 页面骨架完成，真实数据待 B 契约 |
+| `/status` | 今日状态卡、加载错误态和未授权空态 | 已接入 B `POST /api/v1/state/evaluate` |
 | `/components` | 公共组件预览 | 完成 |
 
 约练解析、匹配、房间、反馈、周报等业务路由不在 A 当前实现中。是否建立占位路由仍需确认，因此没有擅自创建。
@@ -51,7 +51,7 @@ dazi/
 
 - `apiRequest(path, { schema, body, ... })` 统一附带 JSON 请求头并用 Zod 校验响应。
 - TanStack Query 在根布局统一注入。
-- `apiRequest` 不预定义任何健康、状态、匹配或约练接口结构；这些由 B 交数据契约后接入。
+- `apiRequest` 保持通用；领域请求与响应结构放在独立模块中，例如 `state-api.ts` 按 B 的 `docs/b-data-contract.md` 校验状态接口。
 - 环境变量只提供 `EXPO_PUBLIC_API_BASE_URL`。
 
 ## 提醒

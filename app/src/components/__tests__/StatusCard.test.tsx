@@ -41,4 +41,23 @@ describe("StatusCard", () => {
 
     expect(onPress).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps the status card usable without a micro action", async () => {
+    await render(
+      <ThemeProvider>
+        <StatusCard
+          conclusion="恢复一下"
+          reasons={[
+            {
+              conclusion: "先恢复",
+              detail: "今天先不安排运动建议。",
+            },
+          ]}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText("恢复一下")).toBeOnTheScreen();
+    expect(screen.getByText("先恢复")).toBeOnTheScreen();
+  });
 });

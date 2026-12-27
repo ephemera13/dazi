@@ -31,7 +31,7 @@ type StatusCardProps = {
   conclusion: StatusConclusion;
   updatedLabel?: string;
   reasons: readonly ExplanationItem[];
-  microAction: MicroAction;
+  microAction?: MicroAction;
 };
 
 const conclusionPresentation: Record<
@@ -60,7 +60,7 @@ export function StatusCard({
 }: StatusCardProps) {
   const { colors } = useAppTheme();
   const presentation = conclusionPresentation[conclusion];
-  const microActionContent = (
+  const microActionContent = microAction ? (
     <>
       <View
         style={[
@@ -100,7 +100,7 @@ export function StatusCard({
         </Text>
       </View>
     </>
-  );
+  ) : null;
 
   return (
     <Card emphasis="state">
@@ -134,7 +134,7 @@ export function StatusCard({
         <ExplanationList reasons={reasons} />
       </View>
 
-      {microAction.onPress ? (
+      {microAction?.onPress ? (
         <SinkPressable
           accessibilityLabel={microAction.title}
           accessibilityRole="button"
@@ -147,7 +147,7 @@ export function StatusCard({
         >
           {microActionContent}
         </SinkPressable>
-      ) : (
+      ) : microAction ? (
         <View
           style={[
             styles.microAction,
@@ -157,7 +157,7 @@ export function StatusCard({
         >
           {microActionContent}
         </View>
-      )}
+      ) : null}
     </Card>
   );
 }
