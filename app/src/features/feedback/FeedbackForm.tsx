@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
-import { Button, Chip, colors, s } from '../components/UI';
-import { FEEDBACK_TAGS, type FeedbackPayload } from './feedbackTypes';
-import { feedbackPayloadSchema } from './feedbackSchema';
+import React, { useState } from "react";
+import { Pressable, Text, TextInput, View } from "react-native";
+import { Button, Card } from "@/components";
+import { useAppTheme } from "@/theme";
+import { Chip, useStyles } from "../components/UI";
+import { FEEDBACK_TAGS, type FeedbackPayload } from "./feedbackTypes";
+import { feedbackPayloadSchema } from "./feedbackSchema";
 
 interface Props {
   id: string;
@@ -12,26 +14,39 @@ interface Props {
 }
 /** 表单随记录切换重建，提交失败时保留评分、标签和输入。 */
 export function FeedbackForm({ id, onSubmit, loading = false, error }: Props) {
+  const s = useStyles();
+  const { colors } = useAppTheme();
+  const [perceivedIntensity, setIntensity] = useState<number>();
+  const [fatigueAfter, setFatigue] = useState<number>();
+  const [willingToRepeat, setRepeat] = useState<boolean>();
   const [rating, setRating] = useState(0);
   const [tags, setTags] = useState<string[]>([]);
-  const [comment, setComment] = useState('');
-  const parsed = feedbackPayloadSchema.safeParse({ id, rating, tags, comment });
+  const [comment, setComment] = useState("");
+  const parsed = feedbackPayloadSchema.safeParse({
+    id,
+    rating,
+    tags,
+    comment,
+    perceivedIntensity,
+    fatigueAfter,
+    willingToRepeat,
+  });
   function toggle(tag: string) {
     setTags((current) =>
       current.includes(tag) ? current.filter((t) => t !== tag) : [...current, tag],
     );
   }
   return (
-    <View style={[s.card, { gap: 16 }]}>
+    <Card style={[s.card, { gap: 16 }]}>
       <View>
-        <Text style={s.head}>这次体验怎么样？</Text>
-        <View style={s.row}>
+        <Text style={s.head}>给这次的搭子打分</Text>
+        <View style={s.spread}>
           {[1, 2, 3, 4, 5].map((value) => (
             <Pressable
               cssInterop={false}
               key={value}
               accessibilityRole="button"
-              accessibilityLabel={value + ' 星'}
+              accessibilityLabel={value + " 星"}
               accessibilityState={{ selected: rating === value, disabled: loading }}
               disabled={loading}
               onPress={() => setRating(value)}
@@ -41,13 +56,18 @@ export function FeedbackForm({ id, onSubmit, loading = false, error }: Props) {
                 paddingHorizontal: 2,
               })}
             >
-              <Text style={{ fontSize: 34, color: rating >= value ? colors.warning : '#CBD5E1' }}>
+              <Text
+                style={{
+                  fontSize: 34,
+                  color: rating >= value ? colors.warning : colors.border,
+                }}
+              >
                 ★
               </Text>
             </Pressable>
           ))}
         </View>
-        <Text style={s.muted}>{rating ? rating + ' 星' : '请先选择星级'}</Text>
+        <Text style={s.muted}>{rating ? rating + " 星" : "请先选择星级"}</Text>
       </View>
       <Text style={s.head}>选择感受（可多选）</Text>
       <View style={s.row}>
@@ -61,6 +81,42 @@ export function FeedbackForm({ id, onSubmit, loading = false, error }: Props) {
           />
         ))}
       </View>
+      <Text style={s.head}>运动强度（选填，1 轻松至 5 吃力）</Text>
+      <View style={s.row}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <Chip
+            key={n}
+            label={"强度 " + n}
+            selected={perceivedIntensity === n}
+            disabled={loading}
+            onPress={() => setIntensity(n === perceivedIntensity ? undefined : n)}
+          />
+        ))}
+      </View>
+      <Text style={s.head}>运动后疲惫程度（选填，1 低至 5 高）</Text>
+      <View style={s.row}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <Chip
+            key={n}
+            label={"疲惫 " + n}
+            selected={fatigueAfter === n}
+            disabled={loading}
+            onPress={() => setFatigue(n === fatigueAfter ? undefined : n)}
+          />
+        ))}
+      </View>
+      <Text style={s.head}>愿意再来一次吗？（选填）</Text>
+      <View style={s.row}>
+        {[true, false].map((value) => (
+          <Chip
+            key={String(value)}
+            label={value ? "愿意" : "暂时不想"}
+            selected={willingToRepeat === value}
+            disabled={loading}
+            onPress={() => setRepeat(willingToRepeat === value ? undefined : value)}
+          />
+        ))}
+      </View>
       <Text style={s.head}>文字反馈（选填）</Text>
       <TextInput
         accessibilityLabel="文字反馈"
@@ -69,23 +125,25 @@ export function FeedbackForm({ id, onSubmit, loading = false, error }: Props) {
         maxLength={300}
         value={comment}
         onChangeText={(value) => setComment(value.slice(0, 300))}
+        placeholderTextColor={colors.textMuted}
         placeholder="分享一下这次运动体验…"
         style={s.field}
       />
-      <Text style={[s.muted, { textAlign: 'right' }]}>{comment.length}/300</Text>
+      <Text style={[s.muted, { textAlign: "right" }]}>{comment.length}/300</Text>
       {error && (
         <Text accessibilityRole="alert" style={s.danger}>
           {error}
         </Text>
       )}
       <Button
-        label={error ? '重试' : '提交反馈'}
-        busy={loading}
+        label={loading ? "提交中…" : error ? "重试" : "提交反馈"}
+        fullWidth
+        loading={loading}
         disabled={!parsed.success}
         onPress={() => {
           if (parsed.success && !loading) onSubmit(parsed.data);
         }}
       />
-    </View>
+    </Card>
   );
 }

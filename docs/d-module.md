@@ -1,91 +1,74 @@
-# 元气运动搭子 · D 模块
+# D 模块接入说明
 
-## 范围与文件
+## 需要确认的问题
 
-独立运行的 Expo Router 客户端，包含履约反馈、运动周报、匿名聚合展示、举报与拉黑、通用页面状态、演示数据和自动化测试。所有样本都是虚构数据，本地内存模拟写入。完整重载会恢复初始数据。不会发送匿名投稿、举报或拉黑到真实服务，也不会更改匹配结果。
+| 负责人 | 缺口 | 当前兼容方式 |
+| --- | --- | --- |
+| B、C | C 没有服务端 session_id、completedAt 和反馈状态，后续由谁分配会话 ID、记录完成时间、回查评价？ | 当前 room.id 临时作 session_id，页面标「约定时间」。仅当前进程缓存回执，重启后用 409 识别重复，不回填未经确认的评分。 |
+| B、C | 每个房间可有 1–2 位搭子，B 的评分请求没有搭子 ID。多人如何评价？ | 按用户及房间只提交一次，分别展示每位搭子的操作。等契约确认后再拆分评分。 |
+| C | no_show 何时触发，取消或未履约需要回传原因吗？ | 观察终态，取消和未履约只读。C 目前有 timeout 事件，界面没有超时触发器，可通过单测和演示记录复现。 |
+| A、B、D | 匿名、举报、拉黑缺路径、鉴权、审核 DTO、幂等规则、屏蔽生效范围与归属。 | 只演示本地样本，举报不会送达平台，拉黑不影响 C 的匹配。匿名卡片不持有作者 ID。 |
+| B、C | C 的完成记录和里程何时写入周报数据源？ | B 目前聚合演示记录，反馈可改变建议，次数未必增加。D 不累加房间、不估算距离。 |
+| A、B | 正式账号、隐私授权范围、正式 meta.source、跨域策略和错误体何时确定？ | 沿用 A 测试账号与授权状态，周报和历史须授权。按 v1.1 的 mock 信封校验。A 的 ApiError 只有 HTTP 状态可用于分类。 |
 
-```text
-app/
-  app/  _layout.tsx  index.tsx  feedback.tsx  weekly.tsx  anonymous.tsx
-  src/features/
-    feedback/   FeedbackScreen.tsx  FeedbackForm.tsx  feedbackTypes.ts  feedbackSchema.ts  feedbackMock.ts  feedbackApi.ts
-    weekly/     WeeklyReportScreen.tsx  WeeklyChart.tsx  weeklyTypes.ts  weeklyMock.ts  weeklyApi.ts
-    anonymous/  AnonymousFeedScreen.tsx  AnonymousCard.tsx  anonymousTypes.ts  anonymousMock.ts  anonymousApi.ts
-    report/     ReportModal.tsx  BlockConfirmModal.tsx  ReportActions.tsx  reportTypes.ts  reportMock.ts  reportApi.ts  reportStore.ts
-    components/ UI.tsx  states/{EmptyState,LoadingState,ErrorState}.tsx
-    mock/       mockData.ts  useDemo.ts
-    __tests__/  dModule.test.tsx  api.test.ts
-  app.json  package.json  pnpm-lock.yaml  pnpm-workspace.yaml  tsconfig.json
-  babel.config.js  jest.config.js  metro.config.js  tailwind.config.js  nativewind-env.d.ts  global.css
-docs/
-  d-module.md  d-test-checklist.md  d-demo-script.md
+## 工程与改动边界
+
+基线为 main 的 e1f172e 与 C 的 036130a。D 分支包含两者，审查 D 的增量可用 `git diff origin/feature/c-booking-loop...HEAD`。建议合并 C 时保留原提交历史。宿主是根 pnpm 工作区下的 `app/`，文件路由在 `app/app/`，源码在 `app/src/`。使用根锁文件。旧独立 SDK 54 配置已撤下。
+
+本机 Node 26.15.1（仓库要求 ≥26）、pnpm 11.25.0、Expo 58.1.5、React Native 0.88.2、React 19.3.0、TypeScript 6.0.3、NativeWind 4.2.7。后端在 server/，Python 3.12.14，按 uv.lock 同步。
+
+- 原 D 的独立主题、Provider、路由和全本地请求已移入宿主。通过 `@/components` 引入 Screen、Card、Button、BottomSheet、StatusBadge、WeeklyReportCard、useToast。Screen 负责 TopNavBar、安全区和滚动。三个状态组件委托 StateCard。标签用 `@/components/SinkPressable`，样式用 `@/theme` 的 useAppTheme、spacing、radii、typography。公共库另有 InputBar、MatchingReasonCard、ExplanationCard、PrivacyDisclosure、StatusCard。
+- 使用根 QueryClientProvider 与 ToastProvider。Zustand 保存场景与弹窗目标，当前房间、隐私授权分别订阅 useBookingStore、useAppStore。D 未改根布局、主题、锁文件、后端、匹配和状态机。
+- 共享文件涉及两个入口与一项可选样式。app/app/status.tsx 增加运动周报与开发期反馈演示，方便没有活动房间时进入。app/app/booking/room.tsx 把待接入文案换为终态操作，传 roomId。app/src/components/WeeklyReportCard.tsx 透传可选 style，D 用它为不可点击的卡片添加 spacing.card 内边距，其他调用默认不变。
+- B 提供 Python 模型和接口文档，宿主没有可直接导入的同名反馈、周报 TS 模型。D 仅对消费字段定义 Zod 边界并推导类型，复用 A 的 DEMO_USER_ID 和 stateResultSchema.shape.level、C 的 Room 与状态标签。旧 missed 对应 no_show，旧 medium 对应 moderate。演示数据已统一。
+
+## 页面跳转与字段映射
+
+`/status → /booking → /booking/match → /booking/room`。C 页之间通过 store 传递。matching 经 match 变 matched，随后 check_in 到 checked_in，complete 到 completed。matching 或 matched 可 cancel 到 cancelled，matched 可 timeout 到 no_show。D 不从地址栏接收履约状态。
+
+`/booking/room → /feedback?roomId=<当前房间 ID> → /weekly → /anonymous`。已完成才能评分，其他终态只读。记录里按搭子举报或拉黑，匿名卡片只举报内容，均使用底部弹层。无房间、ID 不符或未终结显示空态。当前房间未持久化，冷启动深链不恢复旧房间。周报也可从 /status 直达，未授权时可到 /privacy。
+
+| 上游来源 | D 字段或显示 | 约束 |
+| --- | --- | --- |
+| room.id、state | id、roomId、status | 仅 completed、cancelled、no_show |
+| invite.activityLabel、timeText | activityType、scheduledFor | 不替代 completedAt |
+| buddies[].name、id | 搭子昵称、操作目标 | 不发送到匿名列表 |
+| rating、tags、comment | 表单同名字段 | 评分 1–5，标签多选，文字 ≤300，空文字发 null |
+| perceivedIntensity、fatigueAfter、willingToRepeat | perceived_intensity、fatigue_after、willing_to_repeat | 两项 1–5、一项布尔，空值 null。评分和自身感受独立 |
+| week_start、week_end、completed_count | weekStart、weekEnd、completedCount | 上海时区周一至周日，0 次显示空态 |
+| total_minutes、total_distance_km、streak_days | totalMinutes、totalDistance、streakDays | 分钟、千米、天 |
+| average_intensity、daily_minutes、recommendation | averageIntensity、dailyMinutes、recommendation | 0–5，七项数字按周一至周日绘图，原样显示建议 |
+| 历史 date、energy_score、level、sleep_hours、steps | 按原日期展示近期状态图 | ≤7 个历史日，独立于自然周，不按下标拼接 |
+| 本地匿名 id、activityType、intensity、content、createdAt、anonymous、likeCount | 匿名搭子、运动与强度、正文、相对时间、点赞数 | low / moderate / high，anonymous 必为 true，过滤额外字段，正文仅允许预审样本 |
+
+## B 接口与切换
+
+通过 `app/src/features/api.ts` 调用 A 的 `@/lib/api-client`，完整路径为 EXPO_PUBLIC_API_BASE_URL 加下表路径。约定成功信封含 data 和 meta，meta 含 source=mock、version=v1.1、algorithm_version、generated_at。HTTP 联调仍使用 B 的演示数据。
+
+| 方法及路径 | 输入 | data |
+| --- | --- | --- |
+| POST /api/v1/feedback | user_id=demo_user_001、session_id、completed=true、rating、tags、comment、perceived_intensity、fatigue_after、willing_to_repeat、skip_reason=null | accepted=true、session_id、adjustment，包含 applied、duration_scale、intensity_downgrade、prefer_recovery、message |
+| GET /api/v1/reports/weekly | user_id=demo_user_001 | user_id 与映射表中全部周报字段 |
+| GET /api/v1/state/history | user_id=demo_user_001、days=7 | 历史记录数组，字段见上表 |
+
+请求 10 秒超时。400 参数错误，401 账号问题，404 账号或路径不存在，422 校验失败，5xx 提示重试。反馈 409 DUPLICATE_SUBMISSION 进入已提交只读，不显示刚输入的新值。无效响应和断网走错误态，不自动换成本地成功。提交时同步锁与按钮禁用，回执按用户、模式和房间缓存。成功后使当日状态与联调周报缓存失效，周报与历史可独立重试。
+
+开发期从「反馈演示」进入 /feedback?demo=1，查看周报会保留 demo=1。/weekly?demo=1 也可直达。普通入口始终走 C 房间与 B HTTP。演示面板在页底，页面数据与提交结果单独控制。默认值见 `app/src/features/mock/mockData.ts` 的 MOCK_SCENARIO、WRITE_SCENARIO。支持 success、empty、loading、error、timeout、invalid。默认 500ms，慢加载 4 秒，模拟超时 2.5 秒。演示重试恢复正常，联调重试再次请求原接口。
+
+- getFeedbackList、submitFeedback 只操作本地记录。联调入口使用 fromRoom 和 sendRoomFeedback。getWeeklyReport() 默认请求 B，显式场景或样本 variant 走本地。
+- getAnonymousFeed、submitReport、blockUser 仅本地。举报收 targetType（user / room / feedback）、targetId、reason 和可选 description（≤200）。拉黑收 targetUserId 和 blocked。重载会丢失本地操作。
+- 待服务端定稿后在 anonymous/anonymousApi.ts 和 report/reportApi.ts 接入 requestData，按确认的审核字段替换样本白名单，保留本地演示分支，调整提示与测试。正式服务如改变信封需同步升级 api.ts。禁止直接公开私人反馈。
+
+## 运行
+
+仓库根目录执行 `pnpm install --frozen-lockfile` 和 `pnpm check`。Windows 也可使用 pnpm.cmd。另开终端在仓库根目录运行
+
+```powershell
+cd server
+uv sync --locked
+uv run --locked uvicorn server.app:app --host 127.0.0.1 --port 8000
 ```
 
-## 路由与页面
+Android Studio 模拟器设置本地 app/.env 中的 `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:8000`。使用兼容 SDK 58 的 Expo Go。从仓库根目录执行 `pnpm android` 或 `pnpm start` 后按 a，修改环境变量后重启。仅演示 D 样本可跳过服务端。浏览器联调需 B 配置 CORS，优先使用 Android。
 
-| 路由 | 页面和操作 |
-| --- | --- |
-| / | 独立演示首页。选择读取、写入场景和周报样本后进入页面 |
-| /feedback?roomId=room-101 | 约练详情 → 待反馈表单 → 成功只读 → 查看周报。省略 roomId 默认第一条，未知房间显示空态。可切换记录、举报搭子或二次确认拉黑 |
-| /weekly | 周时间、5 个指标、7 日柱状图、按数据生成的建议 → 查看匿名反馈 |
-| /anonymous | 匿名反馈列表 → 在选中的内容下举报 → 成功后关闭弹层并显示提示 |
-
-临时入口接收 C 的房间参数。接入主项目时把三个页面的路由文件复制到现有 Expo Router 路由根目录，按实际层级调整导入路径。保留团队现有首页和导航，移除演示开关界面。页面默认由 Stack 处理顶部安全区，其余边由 SafeAreaView 处理。
-
-```tsx
-router.push({ pathname: '/feedback', params: { roomId: 'room-101' } })
-```
-
-## 数据契约
-
-| 对象 | 字段和含义 |
-| --- | --- |
-| FeedbackRecord | id、roomId 为记录与房间 ID，partnerName 为搭子昵称，activityType 为运动类型，completedAt 为完成时间，取消或未履约样本借用该字段显示约练时间。以上为字符串 |
-| 履约状态 | status 取 completed、cancelled、missed。已完成且无 submittedAt 为待反馈。未提交时省略 rating，避免伪造分数。已提交时 submittedAt 为非空时间字符串，rating 必须是 1–5 整数。tags 为字符串数组，comment 最长 300 |
-| FeedbackPayload | id、rating、tags、comment。仅已完成且未提交记录允许写入，不重复提交 |
-| WeeklyReport | weekStart、weekEnd 为 ISO 日期。completedCount 为次数，totalMinutes 为分钟，totalDistance 为公里，streakDays 为周内最长连续打卡天数，averageIntensity 使用 0–5 刻度。dailyMinutes 包含 date 周几标签和 minutes 非负整数。recommendation 为建议字符串 |
-| AnonymousPost | id 为内容 ID，activityType 为运动，intensity 为 low、medium、high，content 为审核后正文，createdAt 为相对时间字符串，anonymous 必须为 true，likeCount 为非负整数。固定称呼为匿名搭子 |
-| ReportPayload | targetType 取 user、room 或 feedback，targetId 是相应对象 ID，reason 必选虚假信息、骚扰或不礼貌、广告或引流、违规内容、其他之一，description 可选且最长 200 |
-| BlockPayload | targetUserId 为搭子 ID，blocked 为布尔值。弹窗确认发送 true，接口也支持 false |
-
-反馈只与本地记录关联，周报由独立场景生成，每日最多模拟一次运动。匿名流使用预审样本，Zod 去除额外身份字段，非白名单正文会被隐藏。私人反馈不会自动发布到匿名流。
-
-## Mock API 与场景
-
-| 文件 | 函数 | 正常响应 | empty |
-| --- | --- | --- | --- |
-| feedback/feedbackApi.ts | getFeedbackList(options?) | FeedbackRecord[] | [] |
-| 同上 | submitFeedback(payload, options?) | 写入后的 FeedbackRecord | 未收到结果，保持原记录 |
-| weekly/weeklyApi.ts | getWeeklyReport(options?) | WeeklyReport | 七日全零 |
-| anonymous/anonymousApi.ts | getAnonymousFeed(options?) | AnonymousPost[] | [] |
-| report/reportApi.ts | submitReport(payload, options?) | ReportPayload | 未收到结果，不写入 |
-| 同上 | blockUser(payload, options?) | BlockPayload | 未收到结果，不写入 |
-
-```ts
-await getWeeklyReport({ scenario: 'success', variant: 'single' })
-await getWeeklyReport({ scenario: 'empty' })
-await getAnonymousFeed({ scenario: 'timeout' })
-await submitFeedback({ id: 'fb-pending', rating: 5, tags: ['准时到达'], comment: '很轻松' }, { scenario: 'success' })
-```
-
-在首页选场景后打开目标页面。也可以改 src/features/mock/mockData.ts 的 MOCK_SCENARIO 和 WRITE_SCENARIO，重载生效。直接调用接口时显式参数优先。success 和 empty 默认 500 ms，loading 等待 4 秒后成功，error 在 500 ms 后报错，timeout 等待 2.5 秒后报错，invalid 模拟字段缺失。delayMs 可覆盖延迟用于测试。重试会切到正常场景，回首页可再次演示失败。真实校验或重复写入错误仍需修正数据。
-
-## 本地运行
-
-使用 Node 22 和 pnpm 11，在仓库根目录打开终端。独立演示使用 Expo SDK 54、React 19.1、RN 0.81.5 和 NativeWind 4。与团队安装说明中的 SDK 58 不同，集成时按 A 的宿主版本匹配依赖。
-
-```sh
-cd app
-pnpm install --frozen-lockfile
-pnpm web
-```
-
-可用 pnpm start 启动 Metro，在匹配 SDK 的客户端打开。Android 模拟器使用 pnpm android，macOS 的 iOS 模拟器使用 pnpm ios。运行 pnpm typecheck 和 pnpm test 分别检查类型与执行 Jest。Windows 若脚本策略阻止 pnpm，可用 pnpm.cmd。
-
-## 真实接口与团队交接
-
-1. A 提供主题、导航、安全区、按钮、弹层、提示、请求封装和根 Provider。将 components/UI.tsx 和 states 内临时组件替换为对应实现。已有 QueryClientProvider 可直接复用。若没有，参见 app/app/_layout.tsx，在组件外创建单一 QueryClient，根层用 SafeAreaProvider 和 QueryClientProvider 包住 Stack。
-2. B 提供统一请求返回格式、错误码、超时时间、周统计口径、匿名审核和推荐回流约定。B 分支的 moderate 对应这里的 medium，应在适配层转换。B 当前的主观疲劳字段和本模块约练评分分开处理。
-3. C 提供房间 ID、记录 ID、搭子 ID、履约状态与实际时间。替换 feedbackMock.ts 的 partnerIds，确定取消时间、未履约时间及房间详情跳转。服务端确认提交权限和幂等规则。
-4. 逐个替换四个 Api 文件的 request 回调，使用团队客户端请求约练列表、提交反馈、周报、匿名列表、举报、拉黑。保留输入和响应 Zod 校验，按约定做时间与字段映射。匿名内容由服务端审核并脱敏，换掉演示正文白名单后仅消费审核通过的展示 DTO。匿名举报继续使用内容 ID。
-5. 保留 TanStack Query 缓存、pending、错误与手动重试，移除演示参数和模拟恢复逻辑。真实重试应再次请求服务端。提交成功后按用户、周和房间刷新相关缓存。Zustand 只保存演示开关和弹窗目标，接口结果由 Query 管理。
+参考 [B 数据契约](b-data-contract.md)、[C 约练](c-booking.md)、[联调与人工测试](d-test-checklist.md)、[演示流程](d-demo-script.md)。

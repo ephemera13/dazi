@@ -1,15 +1,4 @@
-export interface DailyMinutes {
-  date: string;
-  minutes: number;
-}
-export interface WeeklyReport {
-  weekStart: string;
-  weekEnd: string;
-  completedCount: number;
-  totalMinutes: number;
-  totalDistance: number;
-  streakDays: number;
-  averageIntensity: number;
-  dailyMinutes: DailyMinutes[];
-  recommendation: string;
-}
+import type { z } from "zod";
+import type { weeklySchema } from "./weeklyApi";
+export type WeeklyReport = z.infer<typeof weeklySchema>;
+export type DailyMinutes = WeeklyReport["dailyMinutes"][number];

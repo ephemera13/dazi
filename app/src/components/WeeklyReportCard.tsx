@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View, type ViewProps } from "react-native";
 import { ArrowUpRight } from "lucide-react-native";
 
 import { Card } from "@/components/Card";
@@ -10,6 +10,7 @@ export type WeeklyMetric = {
 };
 
 type WeeklyReportCardProps = {
+  style?: ViewProps["style"];
   title?: string;
   summary: string;
   completed: readonly WeeklyMetric[];
@@ -18,6 +19,7 @@ type WeeklyReportCardProps = {
 };
 
 export function WeeklyReportCard({
+  style,
   title = "本周周报",
   summary,
   completed,
@@ -27,7 +29,7 @@ export function WeeklyReportCard({
   const { colors } = useAppTheme();
 
   return (
-    <Card>
+    <Card style={style}>
       <Text style={[typography.section, { color: colors.textMuted }]}>
         {title}
       </Text>

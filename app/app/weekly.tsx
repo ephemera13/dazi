@@ -1,17 +1,13 @@
-import React from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { WeeklyReportScreen } from '../src/features/weekly/WeeklyReportScreen';
-/** 导航栏已处理顶部安全区。 */
-export default function Route() {
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { WeeklyReportScreen } from "@/features/weekly/WeeklyReportScreen";
+export default function WeeklyRoute() {
   const router = useRouter();
-
+  const { demo } = useLocalSearchParams<{ demo?: string }>();
   return (
-    <SafeAreaView
-      edges={['bottom', 'left', 'right']}
-      style={{ flex: 1, backgroundColor: '#F8FAFC' }}
-    >
-      <WeeklyReportScreen onAnonymous={() => router.push('/anonymous')} />
-    </SafeAreaView>
+    <WeeklyReportScreen
+      demo={__DEV__ && demo === "1"}
+      onAnonymous={() => router.push("/anonymous")}
+      onPrivacy={() => router.push("/privacy")}
+    />
   );
 }

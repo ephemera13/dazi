@@ -1,26 +1,33 @@
-import { feedbackPayloadSchema, feedbackRecordSchema } from './feedbackSchema';
-import { feedbackRecords } from './feedbackMock';
-import { request, type Options } from '../mock/mockData';
-import type { FeedbackPayload } from './feedbackTypes';
+import { ApiError } from "@/lib/api-client";
+import { DEMO_USER_ID } from "@/lib/state-api";
+import { requestData } from "../api";
+import {
+  feedbackPayloadSchema,
+  feedbackRecordSchema,
+  receiptSchema,
+} from "./feedbackSchema";
+import { feedbackRecords } from "./feedbackMock";
+import { request, type Options } from "../mock/mockData";
+import type { FeedbackPayload, FeedbackRecord } from "./feedbackTypes";
 
-/** 校验并返回副本，避免请求缓存与内存数据共享引用。 */
+/** B 暂无房间列表接口，此函数仅供离线场景。 */
 export function getFeedbackList(options: Options = {}) {
   return request(options, (mode) =>
-    feedbackRecordSchema.array().parse(mode === 'empty' ? [] : feedbackRecords),
+    feedbackRecordSchema.array().parse(mode === "empty" ? [] : feedbackRecords),
   );
 }
 
-/** 在写入前检查状态，防止并发点击重复提交。 */
-export function submitFeedback(payload: FeedbackPayload, options: Options = {}) {
+/** 只有已完成记录可以提交，评分与主观强度分开校验。 */
+export async function submitFeedback(payload: FeedbackPayload, options: Options = {}) {
   return request(
     options,
     () => {
       const valid = feedbackPayloadSchema.parse(payload);
       const index = feedbackRecords.findIndex((row) => row.id === valid.id);
       const row = feedbackRecords[index];
-      if (!row) throw new Error('找不到这条约练记录。');
-      if (row.status !== 'completed') throw new Error('仅已完成的约练可以评分。');
-      if (row.submittedAt) throw new Error('这条反馈已提交，请勿重复提交。');
+      if (!row) throw new Error("找不到这条约练记录。");
+      if (row.status !== "completed") throw new Error("仅已完成的约练可以评分。");
+      if (row.submittedAt) throw new Error("这条反馈已提交，请勿重复提交。");
       const result = feedbackRecordSchema.parse({
         ...row,
         ...valid,
@@ -31,4 +38,48 @@ export function submitFeedback(payload: FeedbackPayload, options: Options = {}) 
     },
     true,
   );
+}
+
+export type FeedbackReceipt = {
+  record: FeedbackRecord;
+  message?: string | null;
+  duplicate?: boolean;
+};
+
+/** C 的 room.id 暂作会话键，B 的幂等粒度为同一用户和同一会话。 */
+export async function sendRoomFeedback(
+  row: FeedbackRecord,
+  payload: FeedbackPayload,
+): Promise<FeedbackReceipt> {
+  if (row.status !== "completed" || row.submittedAt || payload.id !== row.id)
+    throw new Error("该房间当前不可评分。");
+  const data = feedbackPayloadSchema.parse(payload);
+  try {
+    const response = await requestData("feedback", receiptSchema, {
+      user_id: DEMO_USER_ID,
+      session_id: row.roomId,
+      completed: true,
+      rating: data.rating,
+      tags: data.tags,
+      comment: data.comment.trim() || null,
+      perceived_intensity: data.perceivedIntensity ?? null,
+      willing_to_repeat: data.willingToRepeat ?? null,
+      fatigue_after: data.fatigueAfter ?? null,
+      skip_reason: null,
+    });
+    if (response.session_id !== row.roomId)
+      throw new Error("返回的约练记录不匹配，请重试。");
+    return {
+      record: feedbackRecordSchema.parse({
+        ...row,
+        ...data,
+        submittedAt: new Date().toISOString(),
+      }),
+      message: response.adjustment.message,
+    };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409)
+      return { record: row, duplicate: true };
+    throw error;
+  }
 }

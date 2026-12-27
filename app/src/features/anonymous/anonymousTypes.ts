@@ -1,4 +1,4 @@
-export type Intensity = 'low' | 'medium' | 'high';
+import type { Intensity } from "@/booking/types";
 export interface AnonymousPost {
   id: string;
   activityType: string;

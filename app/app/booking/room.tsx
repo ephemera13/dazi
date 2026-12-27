@@ -157,7 +157,7 @@ export default function RoomScreen() {
           reasons={[
             {
               conclusion: "这次约练已完成",
-              detail: "记录已经保存，履约反馈页由队友负责，接入后会在这里出现入口。",
+              detail: "可以给搭子评分，也可以告诉我们这次的运动强度是否合适。",
             },
             {
               conclusion: "不用加量",
@@ -173,6 +173,14 @@ export default function RoomScreen() {
           description="这次约练已取消，不扣分、不清零。想动的时候再来约。"
           kind="empty"
           title="已取消"
+        />
+      ) : null}
+
+      {state === "completed" || state === "cancelled" || state === "no_show" ? (
+        <Button
+          fullWidth
+          label={state === "completed" ? "填写或查看反馈" : "查看履约记录"}
+          onPress={() => router.push({ pathname: "/feedback", params: { roomId: room.id } })}
         />
       ) : null}
 

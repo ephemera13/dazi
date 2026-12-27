@@ -1,17 +1,18 @@
-import React from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import { FeedbackScreen } from '../src/features/feedback/FeedbackScreen';
-/** 导航栏已处理顶部安全区。 */
-export default function Route() {
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { FeedbackScreen } from "@/features/feedback/FeedbackScreen";
+
+export default function FeedbackRoute() {
   const router = useRouter();
-  const { roomId } = useLocalSearchParams<{ roomId?: string }>();
+  const { roomId, demo } = useLocalSearchParams<{ roomId?: string; demo?: string }>();
+  const local = __DEV__ && demo === "1";
   return (
-    <SafeAreaView
-      edges={['bottom', 'left', 'right']}
-      style={{ flex: 1, backgroundColor: '#F8FAFC' }}
-    >
-      <FeedbackScreen roomId={roomId} onWeekly={() => router.push('/weekly')} />
-    </SafeAreaView>
+    <FeedbackScreen
+      key={local ? "demo" : roomId}
+      demo={local}
+      roomId={roomId}
+      onWeekly={() =>
+        router.push({ pathname: "/weekly", params: local ? { demo: "1" } : {} })
+      }
+    />
   );
 }

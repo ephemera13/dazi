@@ -92,6 +92,15 @@ export default function StatusScreen() {
         />
       </View>
 
+      <Button fullWidth variant="secondary" label="运动周报" onPress={() => router.push("/weekly")} />
+      {__DEV__ ? (
+        <Button
+          label="反馈演示"
+          variant="text"
+          onPress={() => router.push({ pathname: "/feedback", params: { demo: "1" } })}
+        />
+      ) : null}
+
       <PrivacyDisclosure variant="browse" />
 
       <View>
