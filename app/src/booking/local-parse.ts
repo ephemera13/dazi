@@ -167,11 +167,18 @@ export function parseTime(text: string): ParsedTime | null {
     usedPeriod = periodFromHour(hour);
   }
 
-  const label =
-    (day ?? "") +
-    (usedPeriod ?? "") +
-    (hour === null ? "" : `${numberToCn(hour === 0 ? 24 : hour)}点`) +
-    (hour !== null && half ? "半" : "");
+  // 和 B 的做法一致：用户用阿拉伯数字写的「8 点」保留原写法，不转成「八点」
+  const digitOriginal =
+    digitHour && !clock && !cnHour
+      ? // 数字前面如果原文有空格（如「明早 8 点」），一并保留
+        `${/\s$/.test(text.slice(0, digitHour.index ?? 0)) ? " " : ""}${digitHour[0]}`
+      : null;
+  const hourText =
+    hour === null
+      ? ""
+      : (digitOriginal ?? `${numberToCn(hour === 0 ? 24 : hour)}点${half ? "半" : ""}`);
+
+  const label = (day ?? "") + (usedPeriod ?? "") + hourText;
   const normalizedHour = hour === 0 ? 24 : hour;
 
   return { label, hour: normalizedHour, slot: slotOf(day, usedPeriod ?? period, normalizedHour) };
@@ -289,11 +296,14 @@ export const DEFAULT_INTENSITY: Record<ActivityCode, Intensity> = {
   breathing: "low",
 };
 
-/** 输入页的示例句子，方便用户直接点。第一句是演示时用的句子 */
+/**
+ * 输入页的示例句子，方便用户直接点。
+ * 第一句是演示时统一使用的句子；后两句与 B 后端测试里的解析用例保持一致。
+ */
 export const EXAMPLES = [
   "今晚七点找搭子一起去操场散步30分钟，低强度",
-  "明早七点绕操场慢跑二十分钟",
-  "周末下午在体育馆做半小时拉伸",
+  "明早 8 点想找人跑步",
+  "下午 4 点想找人散步",
 ];
 
 /** 没识别出地点时可选的地点 */
