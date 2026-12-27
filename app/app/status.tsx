@@ -84,6 +84,14 @@ export default function StatusScreen() {
         />
       )}
 
+      <View>
+        <Button
+          fullWidth
+          label="发起约练"
+          onPress={() => router.push("/booking")}
+        />
+      </View>
+
       <PrivacyDisclosure variant="browse" />
 
       <View>

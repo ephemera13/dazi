@@ -1,0 +1,100 @@
+import { apiRequest } from "@/lib/api-client";
+
+import { PARSE_ENDPOINT, parseText } from "@/booking/parse";
+
+jest.mock("@/lib/api-client", () => ({
+  apiRequest: jest.fn(),
+}));
+
+const mockedApiRequest = apiRequest as jest.Mock;
+
+/** B 接口返回的样例：字段全部是 snake_case */
+const serverResponse = {
+  data: {
+    intent: "find_partner",
+    activity: "散步",
+    time_text: "今晚",
+    duration_minutes: null,
+    intensity: null,
+    location_preference: null,
+    missing_slots: ["location_preference"],
+    needs_clarification: true,
+    clarification_question: "想在哪里散步？",
+    confidence: 0.92,
+    safety: {
+      triggered: false,
+      level: "none",
+      category: "none",
+      message: null,
+      allow_exercise_recommendation: true,
+    },
+    activity_code: "walk",
+    activity_label: "散步",
+    scheduled_at: "2026-12-26T19:00:00+08:00",
+    partner_constraints: {
+      max_intensity: "low",
+      suitable_activities: ["walk"],
+      avoid_activities: ["run", "light_strength"],
+      safety_triggered: false,
+      energy_level: "recovery_first",
+    },
+  },
+  meta: { source: "mock", version: "v1.1" },
+};
+
+describe("接入 B 的 chat/parse 接口", () => {
+  beforeEach(() => {
+    mockedApiRequest.mockReset();
+  });
+
+  it("按契约发送 user_id 和 text", async () => {
+    mockedApiRequest.mockResolvedValue(serverResponse);
+    await parseText("今晚想找人散步");
+    expect(mockedApiRequest).toHaveBeenCalledWith(
+      PARSE_ENDPOINT,
+      expect.objectContaining({
+        method: "POST",
+        body: { user_id: "demo_user_001", text: "今晚想找人散步" },
+      }),
+    );
+  });
+
+  it("把 snake_case 字段转成页面使用的结构", async () => {
+    mockedApiRequest.mockResolvedValue(serverResponse);
+    const outcome = await parseText("今晚想找人散步");
+
+    expect(outcome.source).toBe("server");
+    expect(outcome.intent).toBe("find_partner");
+    expect(outcome.draft).toMatchObject({
+      activityCode: "walk",
+      activityLabel: "散步",
+      timeText: "今晚",
+      place: null,
+    });
+    expect(outcome.needsClarification).toBe(true);
+    expect(outcome.clarificationQuestion).toBe("想在哪里散步？");
+    expect(outcome.constraints).toEqual({
+      maxIntensity: "low",
+      suitableActivities: ["walk"],
+      avoidActivities: ["run", "light_strength"],
+      safetyTriggered: false,
+      energyLevel: "recovery_first",
+    });
+  });
+
+  it("接口连不上时改用本地规则", async () => {
+    mockedApiRequest.mockRejectedValue(new Error("connect ECONNREFUSED"));
+    const outcome = await parseText("今晚七点想去操场散步半小时");
+
+    expect(outcome.source).toBe("local");
+    expect(outcome.draft.activityCode).toBe("walk");
+    expect(outcome.constraints).toBeNull();
+  });
+
+  it("接口返回格式不对时也改用本地规则", async () => {
+    mockedApiRequest.mockResolvedValue({ data: { intent: "not-an-intent" } });
+    const outcome = await parseText("今晚七点想去操场散步半小时");
+
+    expect(outcome.source).toBe("local");
+  });
+});
