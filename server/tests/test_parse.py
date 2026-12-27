@@ -146,3 +146,19 @@ def test_find_partner_blocked_activity_falls_back(client: TestClient) -> None:
     assert data["needs_clarification"] is True
     assert data["clarification_question"]
     assert "散步" in data["clarification_question"]
+
+
+def test_demo_sentence_with_explicit_intensity(client: TestClient) -> None:
+    data = client.post(
+        "/api/v1/chat/parse",
+        json={
+            "user_id": "demo_user_002",
+            "text": "今晚七点找搭子一起去操场散步30分钟，低强度",
+        },
+    ).json()["data"]
+
+    assert data["intent"] == "find_partner"
+    assert data["activity_code"] == "walk"
+    assert data["duration_minutes"] == 30
+    assert data["location_preference"] == "操场"
+    assert data["intensity"] == "low"

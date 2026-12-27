@@ -155,6 +155,12 @@ def _detect_duration(text: str) -> int | None:
 
 
 def _detect_intensity(text: str) -> str | None:
+    if "低强度" in text:
+        return "low"
+    if "中等强度" in text:
+        return "moderate"
+    if "高强度" in text:
+        return "high"
     if any(word in text for word in ("慢", "轻", "轻松", "随便")):
         return "low"
     if any(word in text for word in ("快", "猛", "高强度", "大汗", "爆汗")):
