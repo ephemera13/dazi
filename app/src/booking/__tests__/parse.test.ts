@@ -97,4 +97,21 @@ describe("接入 B 的 chat/parse 接口", () => {
 
     expect(outcome.source).toBe("local");
   });
+
+  it("演示用的示例句子在本地规则下也能完整解析", async () => {
+    mockedApiRequest.mockRejectedValue(new Error("connect ECONNREFUSED"));
+    const outcome = await parseText("今晚七点找搭子一起去操场散步30分钟，低强度");
+
+    expect(outcome.source).toBe("local");
+    expect(outcome.intent).toBe("find_partner");
+    expect(outcome.draft).toMatchObject({
+      activityCode: "walk",
+      timeText: "今晚七点",
+      place: "操场",
+      durationMinutes: 30,
+      intensity: "low",
+    });
+    expect(outcome.missingSlots).toEqual([]);
+    expect(outcome.needsClarification).toBe(false);
+  });
 });

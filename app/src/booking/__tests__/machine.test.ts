@@ -92,4 +92,32 @@ describe("约练房间状态机", () => {
     transition(room, { type: "cancel" });
     expect(room.state).toBe("matching");
   });
+
+  it("每个动作都会在房间里记下实际发生的时间", () => {
+    const at = (minute: number) => new Date(`2026-12-27T19:${String(minute).padStart(2, "0")}:00+08:00`);
+    const matched = transition(newRoom(), { type: "match", buddies: [buddy] }, at(0));
+    expect(matched.matchedAt).toBe(at(0).toISOString());
+    expect(matched.completedAt).toBeNull();
+
+    const checkedIn = transition(matched, { type: "check_in" }, at(5));
+    expect(checkedIn.checkedInAt).toBe(at(5).toISOString());
+
+    const completed = transition(checkedIn, { type: "complete" }, at(35));
+    expect(completed.completedAt).toBe(at(35).toISOString());
+    expect(completed.cancelledAt).toBeNull();
+
+    const cancelled = transition(newRoom(), { type: "cancel" }, at(1));
+    expect(cancelled.cancelledAt).toBe(at(1).toISOString());
+
+    const noShow = transition(matched, { type: "timeout" }, at(31));
+    expect(noShow.noShowAt).toBe(at(31).toISOString());
+  });
+
+  it("不传时间时记为当前时间", () => {
+    const before = Date.now();
+    const room = transition(newRoom(), { type: "cancel" });
+    const recorded = new Date(room.cancelledAt ?? "").getTime();
+    expect(recorded).toBeGreaterThanOrEqual(before);
+    expect(recorded).toBeLessThanOrEqual(Date.now());
+  });
 });

@@ -220,4 +220,14 @@ export type Room = {
   buddies: Buddy[];
   /** 这次约练的搭子限制条件，取自解析结果 */
   constraints: PartnerConstraints | null;
+  /** 匹配成功、进入房间的时间（ISO 格式），还没匹配到搭子时是 null */
+  matchedAt: string | null;
+  /** 签到时间（ISO 格式），还没签到时是 null */
+  checkedInAt: string | null;
+  /** 实际完成运动的时间（ISO 格式），没完成时是 null */
+  completedAt: string | null;
+  /** 取消约练的时间（ISO 格式），没取消时是 null */
+  cancelledAt: string | null;
+  /** 因超时记为未履约的时间（ISO 格式），没有超时时是 null */
+  noShowAt: string | null;
 };

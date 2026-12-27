@@ -289,9 +289,9 @@ export const DEFAULT_INTENSITY: Record<ActivityCode, Intensity> = {
   breathing: "low",
 };
 
-/** 输入页的示例句子，方便用户直接点 */
+/** 输入页的示例句子，方便用户直接点。第一句是演示时用的句子 */
 export const EXAMPLES = [
-  "今晚七点想去操场散步半小时",
+  "今晚七点找搭子一起去操场散步30分钟，低强度",
   "明早七点绕操场慢跑二十分钟",
   "周末下午在体育馆做半小时拉伸",
 ];
