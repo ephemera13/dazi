@@ -30,6 +30,9 @@ export default function RootLayout() {
             >
               <Stack.Screen name="index" />
               <Stack.Screen name="privacy" />
+              <Stack.Screen name="booking/index" />
+              <Stack.Screen name="booking/match" />
+              <Stack.Screen name="booking/room" />
               <Stack.Screen name="status" />
               <Stack.Screen name="components" />
             </Stack>
