@@ -1,8 +1,10 @@
-module.exports = function (api) {
-  const test = api.env('test');
+module.exports = function babelConfig(api) {
+  api.cache(true);
+
   return {
-    presets: test
-      ? ['babel-preset-expo']
-      : [['babel-preset-expo', { jsxImportSource: 'nativewind' }], 'nativewind/babel'],
+    presets: [
+      ["babel-preset-expo", { jsxImportSource: "nativewind" }],
+      "nativewind/babel",
+    ],
   };
 };
