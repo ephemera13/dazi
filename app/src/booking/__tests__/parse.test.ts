@@ -1,5 +1,6 @@
 import { apiRequest } from "@/lib/api-client";
 
+import { EXAMPLES } from "@/booking/local-parse";
 import { PARSE_ENDPOINT, parseText } from "@/booking/parse";
 
 jest.mock("@/lib/api-client", () => ({
@@ -96,5 +97,43 @@ describe("接入 B 的 chat/parse 接口", () => {
     const outcome = await parseText("今晚七点想去操场散步半小时");
 
     expect(outcome.source).toBe("local");
+  });
+
+  it("演示用的示例句子在本地规则下也能完整解析", async () => {
+    mockedApiRequest.mockRejectedValue(new Error("connect ECONNREFUSED"));
+    const outcome = await parseText("今晚七点找搭子一起去操场散步30分钟，低强度");
+
+    expect(outcome.source).toBe("local");
+    expect(outcome.intent).toBe("find_partner");
+    expect(outcome.draft).toMatchObject({
+      activityCode: "walk",
+      timeText: "今晚七点",
+      place: "操场",
+      durationMinutes: 30,
+      intensity: "low",
+    });
+    expect(outcome.missingSlots).toEqual([]);
+    expect(outcome.needsClarification).toBe(false);
+  });
+
+  it("输入页的每一句示例在本地规则下都能认出约练意图", async () => {
+    mockedApiRequest.mockRejectedValue(new Error("connect ECONNREFUSED"));
+    for (const example of EXAMPLES) {
+      const outcome = await parseText(example);
+      expect(outcome.intent).toBe("find_partner");
+      expect(outcome.draft.activityCode).not.toBeNull();
+      expect(outcome.draft.timeText).not.toBeNull();
+    }
+  });
+
+  it("与 B 测试用例一致的两句示例能认出时间和项目，并提示补填地点", async () => {
+    mockedApiRequest.mockRejectedValue(new Error("connect ECONNREFUSED"));
+    const run = await parseText("明早 8 点想找人跑步");
+    expect(run.draft).toMatchObject({ activityCode: "run", timeText: "明早 8 点" });
+    expect(run.missingSlots).toEqual(["location_preference"]);
+
+    const walk = await parseText("下午 4 点想找人散步");
+    expect(walk.draft).toMatchObject({ activityCode: "walk", timeText: "下午 4 点" });
+    expect(walk.missingSlots).toEqual(["location_preference"]);
   });
 });

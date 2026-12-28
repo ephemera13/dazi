@@ -60,7 +60,35 @@ matching ──match──▶ matched ──check_in──▶ checked_in ──c
 
 ## 给 D 的接入点
 
-房间状态变为 `completed` 时，`useBookingStore.getState().room` 里保留了 `room.id`、`invite` 和 `buddies`，可作为履约反馈的摘要。目前完成后的反馈入口是说明文字，等 D 的反馈页合并后替换为跳转。
+房间状态变为 `completed`、`cancelled` 或 `no_show` 时，从 `useBookingStore.getState().room` 取履约记录：
+
+| D 需要的内容 | 房间里的字段 | 说明 |
+| --- | --- | --- |
+| 会话编号（B 的 `session_id`） | `room.id` | 格式 `room-` 加创建时的时间戳，当前进程内唯一 |
+| 搭子 | `room.buddies` | 每位搭子的 `id` 和 `name` |
+| 约练信息 | `room.invite` | 运动、时间、地点、时长、强度 |
+| 实际完成时间 | `room.completedAt` | 点「完成运动」时记下的 ISO 时间，未完成时为 `null` |
+| 签到时间 | `room.checkedInAt` | 同上 |
+| 取消 / 未履约时间 | `room.cancelledAt` / `room.noShowAt` | 同上 |
+
+跳转写法：`router.push({ pathname: "/feedback", params: { roomId: room.id } })`。
+
+两点说明：
+
+- 房间只保存在当前运行时的内存里，App 重启后房间会清空。需要重启后还能查到履约记录，要等 B 提供房间或会话的存储接口；在那之前 `room.id` 临时作为 `session_id`。
+- `no_show` 目前只能由 `timeout` 动作触发，页面上还没有自动计时的入口，演示时可通过测试或演示记录复现。
+
+## 示例句子（与 B 保持一致）
+
+输入页的三条示例：
+
+| 示例 | 来源 | 解析结果 |
+| --- | --- | --- |
+| 今晚七点找搭子一起去操场散步30分钟，低强度 | 演示统一使用，已通过 B 的接口验证 | 时间、项目、地点、时长、强度全部识别 |
+| 明早 8 点想找人跑步 | B 后端测试用例 | 识别时间和项目，提示补填地点 |
+| 下午 4 点想找人散步 | B 后端测试用例 | 识别时间和项目，提示补填地点 |
+
+后两句直接取自 B 的 `server/tests/test_parse.py`。B 的示例写法是「想找人 + 项目」，时间用阿拉伯数字，不带地点、时长和强度。接口连不上时，这三句在本地规则下也能解析，时间保留用户原来的写法，与 B 返回原文字符的做法一致。
 
 ## 本地验证
 

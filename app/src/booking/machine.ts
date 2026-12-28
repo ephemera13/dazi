@@ -26,7 +26,18 @@ export function createRoom(
   invite: Invite,
   constraints: PartnerConstraints | null,
 ): Room {
-  return { id, invite, state: "matching", buddies: [], constraints };
+  return {
+    id,
+    invite,
+    state: "matching",
+    buddies: [],
+    constraints,
+    matchedAt: null,
+    checkedInAt: null,
+    completedAt: null,
+    cancelledAt: null,
+    noShowAt: null,
+  };
 }
 
 /** 判断房间在当前状态下能不能执行某个动作 */
@@ -37,27 +48,33 @@ export function canHandle(room: Room, event: RoomEvent): boolean {
 /**
  * 状态机的核心：给房间一个动作，返回动作之后的新房间。
  * 原来的房间不会被修改，如果动作不被允许，会抛出错误。
+ * 动作发生的时间会记在房间上；now 默认取当前时间，测试时可以传入固定时间。
  */
-export function transition(room: Room, event: RoomEvent): Room {
+export function transition(
+  room: Room,
+  event: RoomEvent,
+  now: Date = new Date(),
+): Room {
   if (!canHandle(room, event)) {
     throw new Error(
       `「${STATE_LABELS[room.state]}」状态下不能「${EVENT_LABELS[event.type]}」`,
     );
   }
 
+  const at = now.toISOString();
   switch (event.type) {
     case "match":
       if (event.buddies.length === 0) {
         throw new Error("进入约练房间至少需要一位搭子");
       }
-      return { ...room, state: "matched", buddies: event.buddies };
+      return { ...room, state: "matched", buddies: event.buddies, matchedAt: at };
     case "check_in":
-      return { ...room, state: "checked_in" };
+      return { ...room, state: "checked_in", checkedInAt: at };
     case "complete":
-      return { ...room, state: "completed" };
+      return { ...room, state: "completed", completedAt: at };
     case "cancel":
-      return { ...room, state: "cancelled" };
+      return { ...room, state: "cancelled", cancelledAt: at };
     case "timeout":
-      return { ...room, state: "no_show" };
+      return { ...room, state: "no_show", noShowAt: at };
   }
 }

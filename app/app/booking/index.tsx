@@ -116,7 +116,7 @@ export default function BookingScreen() {
           useBookingStore.setState({ error: null });
         }}
         onSubmit={handleSubmit}
-        placeholder="比如：今晚七点想去操场散步半小时"
+        placeholder="比如：今晚七点找搭子一起去操场散步30分钟，低强度"
         value={text}
         error={error ?? undefined}
       />
@@ -154,7 +154,7 @@ export default function BookingScreen() {
           description={
             outcome.safety?.triggered
               ? (outcome.safety.message ?? "先照顾好自己，暂时不安排运动。")
-              : "换一种说法，比如「今晚七点想去操场散步半小时」。"
+              : "换一种说法，比如「今晚七点找搭子一起去操场散步30分钟，低强度」。"
           }
           kind="empty"
           onAction={() => {
