@@ -5,7 +5,9 @@ const base = z.object({
   roomId: z.string().trim().min(1),
   partnerName: z.string().trim().min(1),
   activityType: z.string().trim().min(1),
-  completedAt: z.string().min(1).optional(),
+  completedAt: z.iso.datetime({ offset: true }).optional(),
+  buddyIds: z.array(z.string().trim().min(1)).optional(),
+  buddyId: z.string().trim().min(1).optional(),
   scheduledFor: z.string().min(1).optional(),
   tags: z.array(z.string().min(1)),
   comment: z.string().max(300),
@@ -28,6 +30,7 @@ export const feedbackRecordSchema = z.union([
 export const feedbackPayloadSchema = base
   .pick({
     id: true,
+    buddyId: true,
     tags: true,
     comment: true,
     perceivedIntensity: true,

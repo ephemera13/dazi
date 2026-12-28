@@ -18,7 +18,7 @@ export async function requestData<T extends z.ZodType>(
         data: z.unknown(),
         meta: z.object({
           source: z.literal("mock"),
-          version: z.literal("v1.1"),
+          version: z.string().regex(/^v1\.\d+$/),
           algorithm_version: z.string().min(1),
           generated_at: z.iso.datetime({ offset: true }),
         }),

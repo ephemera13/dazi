@@ -1,3 +1,6 @@
+import { getAnonymousFeed } from "../anonymous/anonymousApi";
+import { submitReport, blockUser } from "../report/reportApi";
+import { blockedUsers, submittedReports } from "../report/reportMock";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { DEMO_USER_ID } from "@/lib/state-api";
 import { createRoom, transition } from "@/booking/machine";
@@ -76,7 +79,9 @@ it("C 只有终态可进入，未知房间不借用当前记录", () => {
     partnerName: "小禾",
     scheduledFor: "今晚七点",
   });
-  expect(record.completedAt).toBeUndefined();
+  expect(record.completedAt).toBe(completed.completedAt);
+  expect(record.completedAt).toBeTruthy();
+  expect(record.buddyId).toBe("demo");
 });
 it("评分和主观强度分别提交，保留调整文案", async () => {
   respond({
@@ -98,6 +103,8 @@ it("评分和主观强度分别提交，保留调整文案", async () => {
       body: {
         user_id: DEMO_USER_ID,
         session_id: room.id,
+        completed_at: completed.completedAt,
+        buddy_id: "demo",
         rating: 5,
         perceived_intensity: 2,
         willing_to_repeat: true,
@@ -161,4 +168,158 @@ it("缺少有效运动名称时拦截异常房间，避免提交错误反馈", (
   expect(() =>
     fromRoom({ ...completed, invite: { ...completed.invite, activityLabel: "" } }),
   ).toThrow();
+});
+
+it("多人必须明确选择一位当前成员，只发送该成员 ID 和 C 的实际完成时间", async () => {
+  const pair = {
+    ...completed,
+    buddies: [
+      ...completed.buddies,
+      { ...completed.buddies[0]!, id: "second", name: "阿蓝" },
+    ],
+  };
+  const row = fromRoom(pair)[0]!;
+  expect(row.buddyId).toBeUndefined();
+  expect(() => fromRoom({ ...completed, buddies: [] })).toThrow("成员信息");
+  expect(() =>
+    fromRoom({ ...completed, buddies: [...completed.buddies, ...completed.buddies] }),
+  ).toThrow("成员信息");
+  await expect(sendRoomFeedback(row, payload)).rejects.toThrow("请选择");
+  await expect(
+    sendRoomFeedback(row, { ...payload, buddyId: "stranger" }),
+  ).rejects.toThrow("请选择");
+  expect(http).not.toHaveBeenCalled();
+  respond({
+    accepted: true,
+    session_id: room.id,
+    adjustment: {
+      applied: false,
+      duration_scale: 1,
+      intensity_downgrade: false,
+      prefer_recovery: false,
+      message: null,
+    },
+  });
+  const result = await sendRoomFeedback(row, { ...payload, buddyId: "second" });
+  expect(result.record.buddyId).toBe("second");
+  expect(http.mock.calls[0]?.[1].body).toMatchObject({
+    completed_at: completed.completedAt,
+    buddy_id: "second",
+    session_id: room.id,
+  });
+  expect(http).toHaveBeenCalledTimes(1);
+});
+it("不使用约定时间伪造完成时间，取消或未履约没有完成时间", () => {
+  expect(fromRoom({ ...completed, completedAt: null })[0]?.completedAt).toBeUndefined();
+  expect(
+    fromRoom(transition(matched, { type: "cancel" }))[0]?.completedAt,
+  ).toBeUndefined();
+  expect(
+    fromRoom(transition(matched, { type: "timeout" }))[0]?.completedAt,
+  ).toBeUndefined();
+  expect(() => fromRoom({ ...completed, completedAt: "无效时间" })).toThrow();
+});
+const item = {
+  id: "af_001",
+  activity_type: "walk",
+  intensity: "low",
+  content: "慢慢走，状态轻松了。",
+  created_at: "2026-12-27T12:00:00+08:00",
+  anonymous: true,
+  like_count: 12,
+};
+it("匿名展示映射活动和时间，保留预审正文，忽略身份字段，空数组不回退样本", async () => {
+  respond({
+    items: ["walk", "stretch", "breathing", "run", "mobility", "light_strength"].map(
+      (activity_type, i) => ({
+        ...item,
+        id: "af_" + i,
+        activity_type,
+        author_id: "hidden",
+        phone: "secret",
+      }),
+    ),
+  });
+  const feed = await getAnonymousFeed();
+  expect(http.mock.calls[0]?.[0]).toBe("/api/v1/anonymous/feed");
+  expect(http.mock.calls[0]?.[1].method).toBe("GET");
+  expect(feed.map((p) => p.activityType)).toEqual([
+    "散步",
+    "拉伸",
+    "呼吸",
+    "跑步",
+    "活动度",
+    "力量",
+  ]);
+  expect(feed[0]).toEqual({
+    id: "af_0",
+    activityType: "散步",
+    intensity: "low",
+    content: item.content,
+    createdAt: item.created_at,
+    anonymous: true,
+    likeCount: 12,
+  });
+  respond({ items: [] });
+  expect(await getAnonymousFeed()).toEqual([]);
+  respond({ items: [{ ...item, anonymous: false }] });
+  await expect(getAnonymousFeed()).rejects.toThrow("数据缺少字段");
+});
+it("举报失败后仍走 HTTP，校验回执，409 不重复受理", async () => {
+  const payload = {
+    targetType: "feedback",
+    targetId: item.id,
+    reason: "其他",
+    description: "测试",
+  } as const;
+  const receipt = {
+    accepted: true,
+    report_id: "rp_001",
+    target_type: "feedback",
+    target_id: item.id,
+  };
+  http.mockRejectedValueOnce(new TypeError("offline"));
+  await expect(submitReport(payload)).rejects.toThrow("网络连接失败");
+  respond({ ...receipt, target_id: "other" });
+  await expect(submitReport(payload)).rejects.toThrow("回执");
+  respond(receipt);
+  expect(await submitReport(payload)).toEqual({
+    duplicate: false,
+    reportId: "rp_001",
+    targetType: "feedback",
+    targetId: item.id,
+  });
+  expect(http).toHaveBeenCalledWith(
+    "/api/v1/reports",
+    expect.objectContaining({
+      method: "POST",
+      body: {
+        user_id: DEMO_USER_ID,
+        target_type: "feedback",
+        target_id: item.id,
+        reason: "其他",
+        description: "测试",
+      },
+    }),
+  );
+  http.mockRejectedValueOnce(new ApiError("重复", 409));
+  expect((await submitReport(payload)).duplicate).toBe(true);
+  expect(submittedReports).toHaveLength(0);
+});
+it("拉黑核验账号、目标和状态，重试不会切成本地", async () => {
+  const payload = { targetUserId: "buddy-A", blocked: true };
+  const body = { user_id: DEMO_USER_ID, target_user_id: "buddy-A", blocked: true };
+  http.mockRejectedValueOnce(new ApiError("服务异常", 500));
+  await expect(blockUser(payload)).rejects.toThrow("服务暂时不可用");
+  respond({ ...body, blocked: false });
+  await expect(blockUser(payload)).rejects.toThrow("回执");
+  respond({ ...body, user_id: "unknown" });
+  await expect(blockUser(payload)).rejects.toThrow("数据缺少字段");
+  respond(body);
+  expect(await blockUser(payload)).toEqual(payload);
+  expect(http).toHaveBeenCalledWith(
+    "/api/v1/blocks",
+    expect.objectContaining({ method: "POST", body }),
+  );
+  expect(blockedUsers).toHaveLength(0);
 });

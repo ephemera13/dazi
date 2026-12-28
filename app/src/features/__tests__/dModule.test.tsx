@@ -1,4 +1,7 @@
 import React from "react";
+import * as transport from "@/lib/api-client";
+import { DEMO_USER_ID } from "@/lib/state-api";
+import { ReportActions } from "../report/ReportActions";
 import { ThemeProvider } from "@/theme";
 import { ToastProvider } from "@/components/Toast";
 import {
@@ -77,7 +80,7 @@ it("未评分禁用，选星、切换多选和输入 300 字后提交", async ()
   });
 });
 
-it("真实反馈提交后显示成功，进入只读并跳转周报", async () => {
+it("本地反馈提交后显示成功，进入只读并跳转周报", async () => {
   const go = jest.fn();
   await mount(<FeedbackScreen demo onWeekly={go} />);
   await screen.findByText("提交反馈");
@@ -118,6 +121,7 @@ it("周报网络错误显示重试，点击后恢复图表", async () => {
 it("未选择举报原因无法提交，说明最多 200 字", async () => {
   await mount(
     <ReportModal
+      demo
       visible
       target={{ targetType: "feedback", targetId: "x" }}
       onClose={jest.fn()}
@@ -134,7 +138,7 @@ it("未选择举报原因无法提交，说明最多 200 字", async () => {
 });
 it("第二张卡片的举报目标正确，失败重试后关闭", async () => {
   useDemo.setState({ write: "error" });
-  await mount(<AnonymousFeedScreen />);
+  await mount(<AnonymousFeedScreen demo />);
   const buttons = await screen.findAllByRole("button", { name: "举报" });
   await fireEvent.press(buttons[1]!);
   await press("违规内容");
@@ -184,4 +188,112 @@ it("匿名卡片不渲染姓名、头像、学校、电话、位置等额外字�
   expect(JSON.stringify(result.toJSON())).not.toMatch(
     /测试姓名甲|avatar-secret|示例大学|13800000000|测试楼/,
   );
+});
+
+it("多人反馈选定搭子之前不能提交，选中第二位后随评分提交", async () => {
+  const submit = jest.fn();
+  await mount(
+    <FeedbackForm
+      id="pair"
+      buddies={[
+        { id: "b1", name: "小禾" },
+        { id: "b2", name: "阿蓝" },
+      ]}
+      onSubmit={submit}
+    />,
+  );
+  await press("5 星");
+  expect(screen.getByRole("button", { name: "提交反馈" })).toBeDisabled();
+  await press("阿蓝");
+  await press("提交反馈");
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({ buddyId: "b2", rating: 5 }),
+  );
+});
+
+const responseMeta = {
+  source: "mock",
+  version: "v1.1",
+  algorithm_version: "state-v1",
+  generated_at: "2026-12-27T10:00:00Z",
+};
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+it("普通匿名页不读取演示开关，断网重试后可以举报 B 返回的内容", async () => {
+  useDemo.setState({ read: "empty", write: "error" });
+  const api = jest.spyOn(transport, "apiRequest");
+  api.mockRejectedValueOnce(new TypeError("offline"));
+  api.mockImplementationOnce(async (_path, { schema }) =>
+    schema.parse({
+      meta: responseMeta,
+      data: {
+        items: [
+          {
+            id: "af_003",
+            activity_type: "breathing",
+            intensity: "low",
+            anonymous: true,
+            like_count: 21,
+            created_at: "2026-12-27T08:00:00Z",
+            content: "睡前做了呼吸练习。",
+            author_id: "hidden",
+          },
+        ],
+      },
+    }),
+  );
+  api.mockImplementationOnce(async (_path, { schema }) =>
+    schema.parse({
+      meta: responseMeta,
+      data: {
+        accepted: true,
+        report_id: "r1",
+        target_type: "feedback",
+        target_id: "af_003",
+      },
+    }),
+  );
+  await mount(<AnonymousFeedScreen />);
+  await screen.findByText("记录仍在。网络连接失败，请重试。");
+  await press("重试");
+  await screen.findByText("睡前做了呼吸练习。");
+  expect(screen.getByText("呼吸")).toBeTruthy();
+  expect(screen.queryByText("本地演示 · 页面数据")).toBeNull();
+  await press("举报");
+  await press("其他");
+  await press("提交举报");
+  await waitFor(() => expect(screen.queryByText("举报内容")).toBeNull());
+  expect(screen.getAllByText("举报已提交。").length).toBeGreaterThan(0);
+  expect(api.mock.calls.map(([path]) => path)).toEqual([
+    "/api/v1/anonymous/feed",
+    "/api/v1/anonymous/feed",
+    "/api/v1/reports",
+  ]);
+  expect(api.mock.calls[2]?.[1].body).toMatchObject({
+    target_type: "feedback",
+    target_id: "af_003",
+  });
+  expect(submittedReports).toHaveLength(0);
+});
+it("联调拉黑失败时弹层保留，重试使用同一位搭子的 HTTP 请求", async () => {
+  const api = jest.spyOn(transport, "apiRequest");
+  const body = { user_id: DEMO_USER_ID, target_user_id: "selected-buddy", blocked: true };
+  api.mockRejectedValueOnce(new TypeError("offline"));
+  api.mockImplementationOnce(async (_path, { schema }) =>
+    schema.parse({ meta: responseMeta, data: body }),
+  );
+  await mount(<ReportActions targetUserId="selected-buddy" />);
+  await press("拉黑");
+  await press("确认拉黑");
+  await screen.findByText("网络连接失败，请重试。");
+  await press("重试");
+  await screen.findByText("已拉黑");
+  expect(api).toHaveBeenCalledTimes(2);
+  for (const [path, options] of api.mock.calls) {
+    expect(path).toBe("/api/v1/blocks");
+    expect(options.body).toEqual(body);
+  }
+  expect(blockedUsers).toHaveLength(0);
 });

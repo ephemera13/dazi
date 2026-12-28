@@ -16,11 +16,11 @@ function relative(date: string) {
 export function AnonymousCard({
   post,
   onReport,
-  reported = false,
+  notice,
 }: {
   post: AnonymousPost;
   onReport: () => void;
-  reported?: boolean;
+  notice?: string;
 }) {
   const s = useStyles();
   return (
@@ -41,9 +41,9 @@ export function AnonymousCard({
         <Text style={s.muted}>♡ {post.likeCount} 人点赞</Text>
         <Button variant="text" label="举报" onPress={onReport} />
       </View>
-      {reported && (
+      {!!notice && (
         <Text accessibilityRole="alert" style={s.good}>
-          举报已在本地记录，未发送至平台。
+          {notice}
         </Text>
       )}
     </Card>

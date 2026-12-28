@@ -29,6 +29,13 @@ interface Props {
   demo?: boolean;
 }
 
+/** C 的 toISOString() 是 UTC 时间，按设备时区显示，提交仍保留原始时间。 */
+function localTime(iso: string) {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 /** 联调模式直接订阅 C 的当前房间，演示入口单独加载本地样本。 */
 export function FeedbackScreen({ roomId, onWeekly, demo = false }: Props) {
   const room = useBookingStore((state) => state.room);
@@ -195,16 +202,14 @@ function RecordDetail({
           />
         </View>
         {row.completedAt ? (
-          <Text style={s.muted}>
-            完成时间 · {row.completedAt.replace("T", " ").slice(0, 16)}
-          </Text>
+          <Text style={s.muted}>完成时间 · {localTime(row.completedAt)}</Text>
         ) : (
           <Text style={s.muted}>约定时间 · {row.scheduledFor}</Text>
         )}
         {members.map((person) => (
           <View key={person.id ?? person.name}>
             <Text style={s.body}>搭子 · {person.name}</Text>
-            {person.id && <ReportActions targetUserId={person.id} />}
+            {person.id && <ReportActions targetUserId={person.id} demo={demo} />}
           </View>
         ))}
       </Card>
@@ -223,6 +228,11 @@ function RecordDetail({
             <Text style={s.muted}>这场约练已提交过，暂时无法回看原评价。</Text>
           ) : (
             <>
+              {saved.buddyId && members.length > 1 && (
+                <Text style={s.body}>
+                  评价对象 · {members.find((m) => m.id === saved.buddyId)?.name}
+                </Text>
+              )}
               <Text style={s.body}>评分 · {saved.rating} 星</Text>
               {!!saved.tags.length && (
                 <Text style={s.body}>{saved.tags.join(" · ")}</Text>
@@ -238,6 +248,7 @@ function RecordDetail({
       ) : (
         <FeedbackForm
           id={row.id}
+          buddies={buddies}
           loading={mutation.isPending}
           error={mutation.error?.message}
           onSubmit={(payload) => {

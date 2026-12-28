@@ -8,21 +8,37 @@ import { submitReport } from "./reportApi";
 import { REPORT_REASONS, type ReportPayload } from "./reportTypes";
 type Props = {
   visible: boolean;
+  demo?: boolean;
   target: Pick<ReportPayload, "targetType" | "targetId">;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (message: string) => void;
 };
 
 /** 按目标挂载表单，取消时销毁输入，失败时保留内容。 */
-export function ReportModal({ visible, target, onClose, onSuccess }: Props) {
+export function ReportModal({
+  visible,
+  target,
+  onClose,
+  onSuccess,
+  demo = false,
+}: Props) {
   const s = useStyles();
   const [reason, setReason] = useState("");
   const [description, setDescription] = useState("");
   const mode = useWriteScenario();
   const mutation = useMutation({
     mutationFn: ({ payload, retry }: { payload: ReportPayload; retry: boolean }) =>
-      submitReport(payload, { scenario: retry ? "success" : mode }),
-    onSuccess,
+      submitReport(payload, demo ? { scenario: retry ? "success" : mode } : undefined),
+    onSuccess: (result) =>
+      onSuccess(
+        result.duplicate
+          ? demo
+            ? "本地已记录过该举报。"
+            : "你已举报过该目标，无需重复提交。"
+          : demo
+            ? "举报已在本地记录，未发送至平台。"
+            : "举报已提交。",
+      ),
   });
   const busy = mutation.isPending;
   function send() {

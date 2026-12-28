@@ -8,22 +8,34 @@ import { feedbackPayloadSchema } from "./feedbackSchema";
 
 interface Props {
   id: string;
+  buddies?: readonly { id: string; name: string }[];
   onSubmit: (value: FeedbackPayload) => void;
   loading?: boolean;
   error?: string;
 }
 /** 表单随记录切换重建，提交失败时保留评分、标签和输入。 */
-export function FeedbackForm({ id, onSubmit, loading = false, error }: Props) {
+export function FeedbackForm({
+  id,
+  onSubmit,
+  loading = false,
+  error,
+  buddies = [],
+}: Props) {
   const s = useStyles();
   const { colors } = useAppTheme();
   const [perceivedIntensity, setIntensity] = useState<number>();
   const [fatigueAfter, setFatigue] = useState<number>();
   const [willingToRepeat, setRepeat] = useState<boolean>();
+  const [buddyId, setBuddyId] = useState(
+    buddies.length === 1 ? buddies[0]?.id : undefined,
+  );
   const [rating, setRating] = useState(0);
   const [tags, setTags] = useState<string[]>([]);
   const [comment, setComment] = useState("");
+  const selected = !buddies.length || buddies.some((b) => b.id === buddyId);
   const parsed = feedbackPayloadSchema.safeParse({
     id,
+    buddyId,
     rating,
     tags,
     comment,
@@ -38,6 +50,23 @@ export function FeedbackForm({ id, onSubmit, loading = false, error }: Props) {
   }
   return (
     <Card style={[s.card, { gap: 16 }]}>
+      {buddies.length > 1 && (
+        <View>
+          <Text style={s.head}>选择要评价的搭子</Text>
+          <Text style={s.muted}>每场约练只能提交一次，请选择一位搭子。</Text>
+          <View style={s.row}>
+            {buddies.map((buddy) => (
+              <Chip
+                key={buddy.id}
+                label={buddy.name}
+                selected={buddy.id === buddyId}
+                disabled={loading}
+                onPress={() => setBuddyId(buddy.id)}
+              />
+            ))}
+          </View>
+        </View>
+      )}
       <View>
         <Text style={s.head}>给这次的搭子打分</Text>
         <View style={s.spread}>
@@ -139,9 +168,9 @@ export function FeedbackForm({ id, onSubmit, loading = false, error }: Props) {
         label={loading ? "提交中…" : error ? "重试" : "提交反馈"}
         fullWidth
         loading={loading}
-        disabled={!parsed.success}
+        disabled={!parsed.success || !selected}
         onPress={() => {
-          if (parsed.success && !loading) onSubmit(parsed.data);
+          if (parsed.success && selected && !loading) onSubmit(parsed.data);
         }}
       />
     </Card>

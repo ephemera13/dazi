@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { feedbackPayloadSchema, feedbackRecordSchema } from "./feedbackSchema";
+/** 记录保留房间成员 ID，表单只允许提交一位被评价者的 buddyId。 */
 export type FeedbackRecord = z.infer<typeof feedbackRecordSchema>;
 export type FeedbackPayload = z.infer<typeof feedbackPayloadSchema>;
 export type FulfillmentStatus = FeedbackRecord["status"];

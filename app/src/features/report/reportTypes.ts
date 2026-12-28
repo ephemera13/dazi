@@ -16,3 +16,7 @@ export const REPORT_REASONS = [
   "违规内容",
   "其他",
 ] as const;
+
+/** 409 不返回举报编号，界面只提示此前已举报。 */
+export type ReportReceipt = Pick<ReportPayload, "targetType" | "targetId"> &
+  ({ duplicate: true } | { duplicate: false; reportId: string });

@@ -54,10 +54,16 @@ export async function sendRoomFeedback(
   if (row.status !== "completed" || row.submittedAt || payload.id !== row.id)
     throw new Error("该房间当前不可评分。");
   const data = feedbackPayloadSchema.parse(payload);
+  // 每场只可评价一次。单人自动关联，多人必须指定房间内的一位搭子。
+  const ids = row.buddyIds ?? [];
+  const buddyId = data.buddyId ?? (ids.length === 1 ? ids[0] : undefined);
+  if (!buddyId || !ids.includes(buddyId)) throw new Error("请选择本场约练的搭子。");
   try {
     const response = await requestData("feedback", receiptSchema, {
       user_id: DEMO_USER_ID,
       session_id: row.roomId,
+      completed_at: row.completedAt,
+      buddy_id: buddyId,
       completed: true,
       rating: data.rating,
       tags: data.tags,
@@ -73,6 +79,7 @@ export async function sendRoomFeedback(
       record: feedbackRecordSchema.parse({
         ...row,
         ...data,
+        buddyId,
         submittedAt: new Date().toISOString(),
       }),
       message: response.adjustment.message,

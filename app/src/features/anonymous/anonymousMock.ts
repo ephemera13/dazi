@@ -1,4 +1,5 @@
 import type { AnonymousPost } from "./anonymousTypes";
+/** 仅演示路由使用本地样本，联调正文由 B 预审。 */
 export const anonymousPosts: AnonymousPost[] = [
   {
     id: "anon-1",

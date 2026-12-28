@@ -10,7 +10,13 @@ import { BlockConfirmModal } from "./BlockConfirmModal";
 import { blockUser } from "./reportApi";
 
 /** 约练详情可举报或拉黑搭子，成功提示留在原记录上。 */
-export function ReportActions({ targetUserId }: { targetUserId: string }) {
+export function ReportActions({
+  targetUserId,
+  demo = false,
+}: {
+  targetUserId: string;
+  demo?: boolean;
+}) {
   const s = useStyles();
   const { showToast } = useToast();
   const ui = useReportUiStore();
@@ -18,11 +24,17 @@ export function ReportActions({ targetUserId }: { targetUserId: string }) {
   const mode = useWriteScenario();
   const block = useMutation({
     mutationFn: (retry: boolean) =>
-      blockUser({ targetUserId, blocked: true }, { scenario: retry ? "success" : mode }),
+      blockUser(
+        { targetUserId, blocked: true },
+        demo ? { scenario: retry ? "success" : mode } : undefined,
+      ),
     onSuccess: () => {
       ui.setBlockTarget();
-      setNotice("本地演示已拉黑，匹配结果不会改变。");
-      showToast({ message: "已在本地演示中拉黑", tone: "success" });
+      const message = demo
+        ? "本地演示已拉黑，匹配结果不会改变。"
+        : "已记录拉黑，当前匹配结果不会改变。";
+      setNotice(message);
+      showToast({ message, tone: "success" });
     },
   });
   const reporting =
@@ -56,13 +68,14 @@ export function ReportActions({ targetUserId }: { targetUserId: string }) {
       )}
       {reporting && ui.reportTarget && (
         <ReportModal
+          demo={demo}
           visible
           target={ui.reportTarget}
           onClose={() => ui.setReportTarget()}
-          onSuccess={() => {
+          onSuccess={(message) => {
             ui.setReportTarget();
-            setNotice("举报已在本地记录，未发送至平台。");
-            showToast({ message: "本地演示已记录举报", tone: "success" });
+            setNotice(message);
+            showToast({ message, tone: "success" });
           }}
         />
       )}
