@@ -24,7 +24,8 @@ import { spacing, typography, useAppTheme } from "@/theme";
 /** 履约进度的四步 */
 const STEPS: readonly { label: string; done: (state: RoomState) => boolean }[] = [
   { label: "约定成功", done: () => true },
-  { label: "到场签到", done: (state) => state !== "matched" && state !== "matching" },
+  // 取消和未履约都没有签过到，这一步不能显示为已完成
+  { label: "到场签到", done: (state) => state === "checked_in" || state === "completed" },
   { label: "运动中", done: (state) => state === "checked_in" || state === "completed" },
   { label: "已完成", done: (state) => state === "completed" },
 ];
@@ -90,6 +91,7 @@ export default function RoomScreen() {
           onCheckIn={() => run({ type: "check_in" })}
           onComplete={() => run({ type: "complete" })}
           onStartOver={startOver}
+          onTimeout={() => run({ type: "timeout" })}
           state={state}
         />
       }
@@ -176,6 +178,14 @@ export default function RoomScreen() {
         />
       ) : null}
 
+      {state === "no_show" ? (
+        <StateCard
+          description="到了约定时间还没有人签到，这次记为未履约。不扣分、不清零，下次约早一点或近一点就好。"
+          kind="empty"
+          title="这次没有完成履约"
+        />
+      ) : null}
+
       <BottomSheet
         dismissPolicy="destructive"
         visible={sheetVisible}
@@ -218,12 +228,14 @@ function RoomActions({
   onCheckIn,
   onComplete,
   onCancel,
+  onTimeout,
   onStartOver,
 }: {
   state: Room["state"];
   onCheckIn: () => void;
   onComplete: () => void;
   onCancel: () => void;
+  onTimeout: () => void;
   onStartOver: () => void;
 }) {
   if (state === "matched") {
@@ -231,6 +243,8 @@ function RoomActions({
       <Actions>
         <Button fullWidth label="签到" onPress={onCheckIn} />
         <Button fullWidth label="取消约练" onPress={onCancel} variant="secondary" />
+        {/* 演示入口：正式环境由系统在约定时间后触发 timeout */}
+        <Button fullWidth label="模拟到点未签到（演示）" onPress={onTimeout} variant="text" />
       </Actions>
     );
   }

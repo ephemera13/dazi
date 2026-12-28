@@ -140,6 +140,12 @@ export const useBookingStore = create<BookingStore>((set, get) => ({
 
   confirm: () => {
     const { draft, outcome } = get();
+    // 安全提醒触发后不进入匹配页，页面入口和这里各拦一次
+    if (outcome?.safety?.triggered || outcome?.constraints?.safetyTriggered) {
+      set({ error: "今天先照顾好自己，暂时不安排约练" });
+      return false;
+    }
+
     if (!draft || !isDraftComplete(draft)) {
       set({ error: "还差一点信息没填，补一下就能约" });
       return false;

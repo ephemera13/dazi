@@ -5,13 +5,68 @@ import {
   type InviteDraft,
   type ParseOutcome,
   type ReadyInvite,
+  type SafetyCategory,
+  type SafetyResult,
   type Slot,
 } from "./types";
 
 /**
  * 本地规则解析：B 的解析接口连不上时用来兜底，保证演示不依赖网络。
  * 接口正常时页面不使用这里的代码，结果全部来自 B。
+ * 安全识别不能因为换了本地规则就丢失，所以这里保留了与 B 相同的关键词。
  */
+
+/**
+ * 安全关键词，与 B 后端 `server/src/server/safety.py` 的三类一一对应。
+ * 安全提示语同样沿用 B 的 v1 示例文案，前端不单独拟写。
+ */
+/** 需要识别的安全类别，不含「没有触发」 */
+type TriggeredSafetyCategory = Exclude<SafetyCategory, "none">;
+
+export const SAFETY_TRIGGERS: Record<TriggeredSafetyCategory, readonly string[]> = {
+  physical_symptom: [
+    "胸痛",
+    "胸闷",
+    "胸口",
+    "头晕",
+    "站不稳",
+    "呼吸困难",
+    "喘不上",
+    "心悸",
+    "心慌",
+  ],
+  injury_pain: ["受伤", "扭伤", "拉伤", "骨折", "疼得厉害", "疼痛", "膝盖疼", "腰疼", "脚踝疼"],
+  emotional_crisis: ["不想活", "活着没意思", "想死", "撑不下去", "绝望", "崩溃"],
+};
+
+const SAFETY_MESSAGE =
+  "先停下来休息，不要继续运动。如果症状明显或持续，请及时就医或拨打 120，" +
+  "也可以先联系身边可信任的人陪你。";
+
+/** 用与 B 相同的关键词检查一句话，命中时返回安全转介结果 */
+export function checkSafetyLocally(text: string): SafetyResult {
+  const category = (
+    Object.keys(SAFETY_TRIGGERS) as TriggeredSafetyCategory[]
+  ).find((item) => SAFETY_TRIGGERS[item].some((keyword) => text.includes(keyword)));
+
+  if (!category) {
+    return {
+      triggered: false,
+      level: "none",
+      category: "none",
+      message: null,
+      allowExerciseRecommendation: true,
+    };
+  }
+
+  return {
+    triggered: true,
+    level: "stop_and_seek_help",
+    category,
+    message: SAFETY_MESSAGE,
+    allowExerciseRecommendation: false,
+  };
+}
 
 const ACTIVITIES: { code: ActivityCode; keywords: string[]; intensity: Intensity }[] = [
   { code: "walk", keywords: ["散步", "走路", "遛弯", "走走", "走一走", "慢走", "快走"], intensity: "low" },
@@ -224,9 +279,12 @@ export function parseInviteLocally(text: string): ParseOutcome {
   const time = parseTime(normalized);
   const place = findPlace(normalized);
   const duration = findDuration(normalized);
+  // 与 B 的顺序一致：先做安全检查，命中后不再当作找搭子
+  const safety = checkSafetyLocally(normalized);
 
   const wantsPartner = Boolean(activity) || /搭子|约|找人|一起/.test(normalized);
-  const intent = wantsPartner ? "find_partner" : "unknown";
+  const intent = safety.triggered ? "safety_concern" : wantsPartner ? "find_partner" : "unknown";
+  const blocked = safety.triggered;
 
   const draft: InviteDraft = {
     activityCode: activity?.code ?? null,
@@ -237,7 +295,7 @@ export function parseInviteLocally(text: string): ParseOutcome {
     intensity: findIntensity(normalized, activity?.intensity ?? null),
   };
 
-  const missingSlots = missingSlotsOf(draft);
+  const missingSlots = blocked ? [] : missingSlotsOf(draft);
 
   return {
     source: "local",
@@ -251,7 +309,7 @@ export function parseInviteLocally(text: string): ParseOutcome {
         : null,
     // 限制条件只能由 B 根据今天的状态给出，本地兜底时不做限制
     constraints: null,
-    safety: null,
+    safety,
   };
 }
 

@@ -7,7 +7,7 @@ C 负责「约练解析的前端 → 搭子匹配与匹配理由 → 约练房�
 
 | 路径 | 文件 | 作用 |
 | --- | --- | --- |
-| `/booking` | `app/app/booking/index.tsx` | 输入一句话或点示例，展示解析结果，补填缺失字段，确认后去找搭子 |
+| `/booking` | `app/app/booking/index.tsx` | 输入一句话、语音或点示例，展示解析结果，补填缺失字段，确认后去找搭子 |
 | `/booking/match` | `app/app/booking/match.tsx` | 候选搭子排序与逐条匹配理由，勾选 1–2 位后进入房间 |
 | `/booking/room` | `app/app/booking/room.tsx` | 约练信息、履约进度、签到 / 取消 / 完成 |
 
@@ -21,10 +21,11 @@ app/src/booking/
 ├── machine.ts        # 履约状态机（纯函数）
 ├── matching.ts       # 候选搭子数据与匹配评分（纯函数）
 ├── parse.ts          # 调 B 的 POST /api/v1/chat/parse，snake_case 转 camelCase
-├── local-parse.ts    # 接口连不上时的本地规则兜底
+├── local-parse.ts    # 接口连不上时的本地规则兜底（含与 B 一致的安全关键词）
+├── voice.ts          # 语音输入：录音 → 交给 B 转写 → 文字进入解析
 └── booking-ui.tsx    # C 页面内用到的信息行、操作区
 app/src/stores/use-booking-store.ts   # 约练流程的 Zustand 状态
-app/src/booking/__tests__/            # 状态机、匹配、解析的测试
+app/src/booking/__tests__/            # 状态机、匹配、解析、语音的测试
 app/src/stores/__tests__/use-booking-store.test.ts
 ```
 
@@ -38,6 +39,28 @@ app/src/stores/__tests__/use-booking-store.test.ts
   - `safety_triggered` 为 `true` 或 `safety.triggered` 为 `true` 时停止匹配，只显示安全提示。
 - `needs_clarification = true` 时展示 `clarification_question`，用户补填后再确认。
 - 接口不可用或返回格式不符时，自动改用本地规则解析，结果里 `source` 标为 `local`，此时没有搭子限制条件。
+- **安全识别不会因为接口不可用而丢失**：本地规则使用与 B `server/src/server/safety.py` 相同的三类关键词和提示语，命中时 `intent` 为 `safety_concern`，确认按钮不可点，`confirm()` 也会拒绝进入匹配页。
+
+## 语音输入
+
+输入框右侧的麦克风按钮可以录音约练，流程是：录音 → 交给 B 转成文字 → 文字进入和手动输入相同的解析流程。
+
+- 录音最长 30 秒，到时间自动结束并转写；也可以点「说完了，转成文字」。
+- 录音文件在转写结束（成功或失败）后立即删除，App 不保存原始语音；取消录音时录音文件同样会删除。
+- 没有麦克风权限时提示继续用文字输入，不阻塞页面。
+- 新增依赖：`expo-audio`（录音）和 `expo-file-system`（删除录音文件）；`app.config.ts` 里登记了麦克风权限说明。
+
+**需要 B 提供的转写接口**（按 README 的约定，语音识别用阿里云，凭证只放在后端）：
+
+```text
+POST /api/v1/voice/transcribe
+请求：multipart/form-data
+  user_id  测试账号，例如 demo_user_001
+  file     录音文件，m4a（AAC），单声道 16k
+返回：{ "data": { "text": "转写出来的文字" }, "meta": { ... } }
+```
+
+接口返回 404、501 或连接不上时，页面提示「语音转文字服务还没有接通，请先用文字输入」，不会把语音当作无风险的文字处理。B 提供接口之前，语音按钮可以完成录音和取消，但无法得到文字。
 
 ## 状态机
 
@@ -51,12 +74,15 @@ matching ──match──▶ matched ──check_in──▶ checked_in ──c
 
 非法迁移会抛错，`useBookingStore.dispatch` 会先判断再执行，不会破坏当前状态。
 
+签到、完成、取消、未履约四种结果都能在房间页演示：待签到状态下点「模拟到点未签到（演示）」触发 `timeout`，房间记为 `no_show` 并记录 `noShowAt`。正式环境由系统在约定时间之后触发同一个事件。
+
 ## 给 B 的反馈
 
-`partner_constraints` 的字段足够完成匹配。建议补充两项：
+`partner_constraints` 的字段足够完成匹配。还需要 B 配合三项：
 
-1. 希望邀请几位搭子（1 或 2 位），现在只能由用户在匹配页自己选。
-2. 约练的时长 `duration_minutes` 在用户没说时为 `null`，前端目前按 30 分钟处理。
+1. **语音转写接口** `POST /api/v1/voice/transcribe`，格式见上面「语音输入」一节。目前后端还没有这个接口，语音输入暂时得不到文字。
+2. 希望邀请几位搭子（1 或 2 位），现在只能由用户在匹配页自己选。
+3. 约练的时长 `duration_minutes` 在用户没说时为 `null`，前端目前按 30 分钟处理。
 
 ## 给 D 的接入点
 
@@ -76,7 +102,7 @@ matching ──match──▶ matched ──check_in──▶ checked_in ──c
 两点说明：
 
 - 房间只保存在当前运行时的内存里，App 重启后房间会清空。需要重启后还能查到履约记录，要等 B 提供房间或会话的存储接口；在那之前 `room.id` 临时作为 `session_id`。
-- `no_show` 目前只能由 `timeout` 动作触发，页面上还没有自动计时的入口，演示时可通过测试或演示记录复现。
+- `no_show` 由 `timeout` 事件触发，房间页在待签到状态下提供「模拟到点未签到（演示）」入口，并记录 `noShowAt`。
 
 ## 示例句子（与 B 保持一致）
 

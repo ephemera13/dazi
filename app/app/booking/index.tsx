@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 
@@ -17,6 +17,15 @@ import {
   INTENSITY_LABELS,
   type ActivityCode,
 } from "@/booking/types";
+import {
+  VOICE_MAX_SECONDS,
+  createRecorder,
+  createVoiceSession,
+  ensureMicrophonePermission,
+  transcribeRecording,
+  voiceErrorMessage,
+  type VoicePhase,
+} from "@/booking/voice";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
@@ -57,10 +66,56 @@ export default function BookingScreen() {
   const [text, setText] = useState("");
   const [sheet, setSheet] = useState<SheetKind | null>(null);
 
+  const [voicePhase, setVoicePhase] = useState<VoicePhase>("idle");
+  const [voiceSeconds, setVoiceSeconds] = useState(0);
+
   // 每次进入页面都从新的一次约练开始
   useEffect(() => {
     useBookingStore.getState().reset();
   }, []);
+
+  // 语音输入：录音 → 转文字 → 走和手动输入相同的解析流程
+  const voiceSession = useMemo(
+    () =>
+      createVoiceSession({
+        createRecorder,
+        transcribe: transcribeRecording,
+        hasPermission: ensureMicrophonePermission,
+        onPhase: setVoicePhase,
+        onElapsed: setVoiceSeconds,
+      }),
+    [],
+  );
+
+  // 离开页面时停止录音并删除录音文件
+  useEffect(() => () => voiceSession.dispose(), [voiceSession]);
+
+  const handleStartVoice = async () => {
+    try {
+      await voiceSession.start();
+    } catch (error) {
+      useBookingStore.setState({ error: voiceErrorMessage(error) });
+    }
+  };
+
+  const handleStopVoice = async () => {
+    try {
+      const transcript = await voiceSession.stop();
+      if (transcript) {
+        setText(transcript);
+        await parse(transcript);
+      }
+    } catch (error) {
+      useBookingStore.setState({ error: voiceErrorMessage(error) });
+    }
+  };
+
+  const handleCancelVoice = () => {
+    voiceSession.cancel();
+    setVoiceSeconds(0);
+  };
+
+  const listening = voicePhase !== "idle";
 
   const constraints = outcome?.constraints ?? null;
   const safetyTriggered = Boolean(
@@ -115,13 +170,39 @@ export default function BookingScreen() {
           setText(value);
           useBookingStore.setState({ error: null });
         }}
+        elapsedSeconds={voiceSeconds}
+        error={error ?? undefined}
+        mode={parsing ? "parsing" : listening ? "listening" : "text"}
+        onCancelVoice={handleCancelVoice}
+        onStartVoice={() => void handleStartVoice()}
         onSubmit={handleSubmit}
         placeholder="比如：今晚七点找搭子一起去操场散步30分钟，低强度"
         value={text}
-        error={error ?? undefined}
       />
 
-      {draft === null && !parsing ? (
+      {listening && !parsing ? (
+        <View style={styles.voice}>
+          {voicePhase === "recording" ? (
+            <>
+              <Button
+                fullWidth
+                label="说完了，转成文字"
+                onPress={() => void handleStopVoice()}
+              />
+              <Text style={[typography.caption, { color: colors.textMuted2 }]}>
+                最多录音 {VOICE_MAX_SECONDS} 秒，到时间会自动转成文字。录音只用于转写，
+                转完立即删除，不会保存。
+              </Text>
+            </>
+          ) : (
+            <Text style={[typography.bodySmall, { color: colors.textMuted }]}>
+              正在把语音转成文字…
+            </Text>
+          )}
+        </View>
+      ) : null}
+
+      {draft === null && !parsing && !listening ? (
         <View style={styles.examples}>
           <Text style={[typography.bodySmall, { color: colors.textMuted }]}>
             不确定怎么说？点一句试试
@@ -150,7 +231,7 @@ export default function BookingScreen() {
 
       {!parsing && outcome && outcome.intent !== "find_partner" ? (
         <StateCard
-          actionLabel="重新说说"
+          actionLabel={safetyTriggered ? "好的，先休息" : "重新说说"}
           description={
             outcome.safety?.triggered
               ? (outcome.safety.message ?? "先照顾好自己，暂时不安排运动。")
@@ -161,7 +242,7 @@ export default function BookingScreen() {
             setText("");
             useBookingStore.getState().reset();
           }}
-          title="这次没有听出约练计划"
+          title={safetyTriggered ? "今天先不安排约练" : "这次没有听出约练计划"}
         />
       ) : null}
 
@@ -367,6 +448,9 @@ function Options<T extends string>({
 const styles = StyleSheet.create({
   examples: {
     alignItems: "flex-start",
+    gap: spacing.xs,
+  },
+  voice: {
     gap: spacing.xs,
   },
   clarify: {

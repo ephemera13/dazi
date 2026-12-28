@@ -69,15 +69,18 @@ export type PartnerConstraints = {
   energyLevel: EnergyLevel;
 };
 
+/** 安全提醒的类别：身体不适、伤痛、情绪危机；没有触发时为 none */
+export type SafetyCategory =
+  | "none"
+  | "physical_symptom"
+  | "injury_pain"
+  | "emotional_crisis";
+
 /** 安全检查结果，来自 B 的 safety 字段 */
 export type SafetyResult = {
   triggered: boolean;
   level: "none" | "stop_and_seek_help";
-  category:
-    | "none"
-    | "physical_symptom"
-    | "injury_pain"
-    | "emotional_crisis";
+  category: SafetyCategory;
   message: string | null;
   allowExerciseRecommendation: boolean;
 };

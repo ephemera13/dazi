@@ -82,4 +82,38 @@ describe("约练流程（store）", () => {
     expect(useBookingStore.getState().enterRoom()).toBe(false);
     expect(useBookingStore.getState().room?.state).toBe("matching");
   });
+
+  it("B 不可用且输入含安全关键词时，信息齐全也不能确认", async () => {
+    await parseLocally("今晚七点找搭子一起去操场散步30分钟，低强度，但是有点头晕");
+
+    const store = useBookingStore.getState();
+    expect(store.outcome?.source).toBe("local");
+    expect(store.isDraftReady()).toBe(true);
+
+    expect(store.confirm()).toBe(false);
+    expect(useBookingStore.getState().room).toBeNull();
+    expect(useBookingStore.getState().error).toBe("今天先照顾好自己，暂时不安排约练");
+  });
+
+  it("到点没人签到时记为未履约，并记下时间", async () => {
+    await parseLocally("今晚七点想去操场散步半小时");
+    useBookingStore.getState().confirm();
+    await useBookingStore.getState().search();
+
+    const { candidates } = useBookingStore.getState();
+    const first = candidates[0];
+    if (!first) throw new Error("测试数据里应该有候选搭子");
+    useBookingStore.getState().toggleCandidate(first.id);
+    useBookingStore.getState().enterRoom();
+
+    expect(useBookingStore.getState().dispatch({ type: "timeout" })).toBe(true);
+    const room = useBookingStore.getState().room;
+    expect(room?.state).toBe("no_show");
+    expect(room?.noShowAt).not.toBeNull();
+    expect(room?.checkedInAt).toBeNull();
+
+    // 未履约是终态，不能再签到或取消
+    expect(useBookingStore.getState().dispatch({ type: "check_in" })).toBe(false);
+    expect(useBookingStore.getState().dispatch({ type: "cancel" })).toBe(false);
+  });
 });

@@ -24,6 +24,12 @@ const config: ExpoConfig = {
         color: "#239F83",
       },
     ],
+    [
+      "expo-audio",
+      {
+        microphonePermission: "用于把你说的话转成文字来发起约练，录音转写后立即删除。",
+      },
+    ],
   ],
   experiments: {
     typedRoutes: true,

@@ -137,3 +137,44 @@ describe("接入 B 的 chat/parse 接口", () => {
     expect(walk.missingSlots).toEqual(["location_preference"]);
   });
 });
+
+describe("B 不可用时本地规则仍保留安全识别", () => {
+  beforeEach(() => {
+    mockedApiRequest.mockReset();
+    mockedApiRequest.mockRejectedValue(new Error("connect ECONNREFUSED"));
+  });
+
+  it.each([
+    ["今晚七点想找人跑步，但是有点胸闷", "physical_symptom"],
+    ["膝盖疼还想找人一起去操场散步", "injury_pain"],
+    ["今晚有点崩溃，想找人一起散步", "emotional_crisis"],
+  ])("「%s」不会降级为无风险", async (text, category) => {
+    const outcome = await parseText(text);
+
+    expect(outcome.source).toBe("local");
+    expect(outcome.safety?.triggered).toBe(true);
+    expect(outcome.safety?.category).toBe(category);
+    expect(outcome.safety?.allowExerciseRecommendation).toBe(false);
+    expect(outcome.safety?.message).toContain("先停下来休息");
+    expect(outcome.intent).toBe("safety_concern");
+    expect(outcome.needsClarification).toBe(false);
+    expect(outcome.constraints).toBeNull();
+  });
+
+  it("接口返回格式异常时同样保留安全识别", async () => {
+    mockedApiRequest.mockResolvedValue({ data: { intent: "not-an-intent" } });
+
+    const outcome = await parseText("今晚七点找人跑步，头晕");
+    expect(outcome.source).toBe("local");
+    expect(outcome.safety?.triggered).toBe(true);
+    expect(outcome.intent).toBe("safety_concern");
+  });
+
+  it("没有安全关键词时不误报", async () => {
+    const outcome = await parseText("今晚七点找搭子一起去操场散步30分钟，低强度");
+
+    expect(outcome.safety).not.toBeNull();
+    expect(outcome.safety?.triggered).toBe(false);
+    expect(outcome.intent).toBe("find_partner");
+  });
+});
