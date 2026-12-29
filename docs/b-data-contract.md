@@ -122,9 +122,9 @@ B 负责：穿戴数据模拟、个人基线、状态计算、状态卡依据文
 
 CI 后端测试现状：
 
-- A 的 `ci.yml` 后端 job 目前只有 `uv sync --locked` 与 `uv run ruff check .`，没有 pytest 步骤。
-- `server/pyproject.toml` 的 dev 依赖已含 `pytest>=9.2.0` 与 `httpx>=0.29.0`，B 本地用 `uv run pytest` 验证。
-- CI 补 pytest 一步列为待 A 处理项，见第 12 节。
+- A 的 `ci.yml` 后端 job 已包含 `uv sync --locked`、`uv run ruff check .` 与 `uv run pytest`。
+- `server/pyproject.toml` 的 dev 依赖含 `pytest>=9.2.0` 与 `httpx>=0.29.0`，本地与 CI 均使用 `uv run pytest` 验证。
+- A 侧 pytest 集成项已完成，见第 12 节。
 
 待对齐项（不是仓库事实）：
 
@@ -409,7 +409,8 @@ A 的状态卡只有 3 档展示结论并已绑定颜色 token，B 内部仍保�
 3. **C 侧字段细节**：`partner_constraints` 字段是否够做匹配；候选搭子数据与匹配评分口径归 C；周报 `total_distance_km` 的数据由 C 提供，需 C 确认。
 4. **D 侧字段细节**：反馈表是否接受 `perceived_intensity`、`willing_to_repeat` 两个可选快选；周报改由 B 聚合、D 只渲染是否接受；前端内部枚举与后端枚举的映射由 D 适配层承担。
 5. **全队**：举报/拉黑的业务归属（A+B+D）；B 侧已按 12.1 提供内存版接口占位，业务归属与对外效果仍未定。
-6. **A 侧**：CI 后端 job 补 `uv run pytest` 一步（现状见第 3 节）。
+6. **A 侧**：已完成，CI 后端 job 已补 `uv run pytest`（现状见第 3 节）。
+
 
 ## 12.1 v1.1 兼容扩展（只加不删）
 
