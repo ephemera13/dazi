@@ -76,6 +76,15 @@ DEFAULT_FEEDBACK: dict[str, SubjectiveFeedback] = {
 }
 
 
+# 预审白名单匿名展示数据：只保留展示字段，不持有作者 ID。
+ANONYMOUS_FEED_SPECS: tuple[tuple[str, str, str, str, int, int], ...] = (
+    ("af_001", "walk", "low", "状态一般，出门走了 10 分钟，回来舒服多了。", 12, 3),
+    ("af_002", "stretch", "low", "睡前拉伸 8 分钟，肩颈没那么紧了。", 9, 8),
+    ("af_003", "breathing", "low", "心里很乱，先做了 5 分钟呼吸，能坐下来了。", 21, 26),
+    ("af_004", "walk", "moderate", "快走 20 分钟出了点汗，晚上睡得很沉。", 7, 50),
+)
+
+
 @dataclass
 class Session:
     date: str
@@ -101,10 +110,33 @@ class Store:
     submissions: set[tuple[str, str]] = field(default_factory=set)
     adjustments: dict[str, Adjustment] = field(default_factory=dict)
     too_tired_streak: dict[str, int] = field(default_factory=dict)
+    reports: set[tuple[str, str, str]] = field(default_factory=set)
+    blocks: dict[tuple[str, str], bool] = field(default_factory=dict)
+    anonymous_feed: list[dict[str, object]] = field(default_factory=list)
 
 
 def _is_stale(recorded_at: datetime, now: datetime) -> bool:
     return (now - recorded_at) > timedelta(hours=6)
+
+
+def _build_anonymous_feed(now: datetime) -> list[dict[str, object]]:
+    items: list[dict[str, object]] = []
+    for feed_id, activity, intensity, content, likes, hours in (
+        ANONYMOUS_FEED_SPECS
+    ):
+        created = (now - timedelta(hours=hours)).replace(microsecond=0)
+        items.append(
+            {
+                "id": feed_id,
+                "activity_type": activity,
+                "intensity": intensity,
+                "content": content,
+                "created_at": created.isoformat(),
+                "anonymous": True,
+                "like_count": likes,
+            }
+        )
+    return items
 
 
 def _build_wearable(user_id: str, today: date, now: datetime) -> WearableToday:
@@ -176,6 +208,7 @@ def build_store(today: date | None = None) -> Store:
     now = datetime.now(SHANGHAI)
     today = today or now.date()
     store = Store()
+    store.anonymous_feed = _build_anonymous_feed(now)
     for user_id in WEARABLE_SPECS:
         spec = BASELINE_SPECS[user_id]
         store.wearables[user_id] = _build_wearable(user_id, today, now)

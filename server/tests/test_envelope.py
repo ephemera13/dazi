@@ -56,3 +56,17 @@ def test_invalid_limit_envelope(client: TestClient) -> None:
     )
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_cors_preflight(client: TestClient) -> None:
+    response = client.options(
+        "/api/v1/mock/users/demo_user_001/wearable/today",
+        headers={
+            "Origin": "http://localhost:8081",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "*"
+    assert "GET" in response.headers["access-control-allow-methods"]

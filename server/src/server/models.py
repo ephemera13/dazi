@@ -165,3 +165,19 @@ class FeedbackRequest(BaseModel):
     completed: bool | None = None
     fatigue_after: int | None = Field(default=None, ge=1, le=5)
     skip_reason: str | None = None
+    completed_at: str | None = None
+    buddy_id: str | None = None
+
+
+class ReportRequest(BaseModel):
+    user_id: str
+    target_type: str
+    target_id: str
+    reason: str
+    description: str | None = Field(default=None, max_length=200)
+
+
+class BlockRequest(BaseModel):
+    user_id: str
+    target_user_id: str
+    blocked: bool

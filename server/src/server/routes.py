@@ -9,15 +9,19 @@ from . import parser, recommend, reports, safety, state_service
 from .envelope import ApiError, envelope
 from .mock_data import DEFAULT_FEEDBACK, Store
 from .models import (
+    BlockRequest,
     FeedbackRequest,
     ParseRequest,
     PersonalBaseline,
+    ReportRequest,
     StateEvaluateRequest,
     SubjectiveFeedback,
     WearableToday,
 )
 
 router = APIRouter(prefix="/api/v1")
+
+REPORT_TARGET_TYPES = ("user", "room", "feedback")
 
 
 def _store(request: Request) -> Store:
@@ -132,3 +136,53 @@ def state_history(user_id: str, request: Request, days: int = 7) -> dict:
     store = _store(request)
     _wearable(store, user_id)
     return envelope(reports.history(store, user_id, days))
+
+
+@router.get("/anonymous/feed")
+def anonymous_feed(request: Request) -> dict:
+    store = _store(request)
+    return envelope({"items": store.anonymous_feed})
+
+
+@router.post("/reports")
+def create_report(payload: ReportRequest, request: Request) -> dict:
+    store = _store(request)
+    if payload.user_id not in store.wearables:
+        raise ApiError("USER_NOT_FOUND")
+    if payload.target_type not in REPORT_TARGET_TYPES:
+        raise ApiError(
+            "INVALID_REQUEST", "target_type 需为 user、room 或 feedback"
+        )
+    if not payload.reason.strip():
+        raise ApiError("INVALID_REQUEST", "reason 不能为空")
+
+    key = (payload.user_id, payload.target_type, payload.target_id)
+    if key in store.reports:
+        raise ApiError("DUPLICATE_SUBMISSION", "该举报已提交")
+    store.reports.add(key)
+
+    return envelope(
+        {
+            "accepted": True,
+            "report_id": f"rp_{len(store.reports):03d}",
+            "target_type": payload.target_type,
+            "target_id": payload.target_id,
+        }
+    )
+
+
+@router.post("/blocks")
+def upsert_block(payload: BlockRequest, request: Request) -> dict:
+    store = _store(request)
+    if payload.user_id not in store.wearables:
+        raise ApiError("USER_NOT_FOUND")
+
+    store.blocks[(payload.user_id, payload.target_user_id)] = payload.blocked
+
+    return envelope(
+        {
+            "user_id": payload.user_id,
+            "target_user_id": payload.target_user_id,
+            "blocked": payload.blocked,
+        }
+    )
