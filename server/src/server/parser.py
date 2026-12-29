@@ -159,6 +159,8 @@ def _detect_intensity(text: str) -> str | None:
         return "low"
     if "中等强度" in text:
         return "moderate"
+    if "中强度" in text:
+        return "moderate"
     if "高强度" in text:
         return "high"
     if any(word in text for word in ("慢", "轻", "轻松", "随便")):

@@ -153,6 +153,8 @@ def create_report(payload: ReportRequest, request: Request) -> dict:
         raise ApiError(
             "INVALID_REQUEST", "target_type 需为 user、room 或 feedback"
         )
+    if not payload.target_id.strip():
+        raise ApiError("INVALID_REQUEST", "target_id 不能为空")
     if not payload.reason.strip():
         raise ApiError("INVALID_REQUEST", "reason 不能为空")
 
@@ -176,6 +178,8 @@ def upsert_block(payload: BlockRequest, request: Request) -> dict:
     store = _store(request)
     if payload.user_id not in store.wearables:
         raise ApiError("USER_NOT_FOUND")
+    if not payload.target_user_id.strip():
+        raise ApiError("INVALID_REQUEST", "target_user_id 不能为空")
 
     store.blocks[(payload.user_id, payload.target_user_id)] = payload.blocked
 

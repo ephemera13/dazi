@@ -115,6 +115,25 @@ def test_block_unknown_user(client: TestClient) -> None:
     assert response.json()["error"]["code"] == "USER_NOT_FOUND"
 
 
+def test_report_rejects_blank_target_id(client: TestClient) -> None:
+    response = client.post("/api/v1/reports", json=_report(target_id="   "))
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_block_rejects_blank_target_user(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/blocks",
+        json={
+            "user_id": "demo_user_002",
+            "target_user_id": "   ",
+            "blocked": True,
+        },
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
 def test_feedback_still_accepts_legacy_payload(client: TestClient) -> None:
     legacy = {
         "user_id": "demo_user_002",

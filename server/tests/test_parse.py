@@ -162,3 +162,12 @@ def test_demo_sentence_with_explicit_intensity(client: TestClient) -> None:
     assert data["duration_minutes"] == 30
     assert data["location_preference"] == "操场"
     assert data["intensity"] == "low"
+
+
+def test_intensity_mid_word(client: TestClient) -> None:
+    data = client.post(
+        "/api/v1/chat/parse",
+        json={"user_id": "demo_user_002", "text": "今晚想找人散步，中强度"},
+    ).json()["data"]
+
+    assert data["intensity"] == "moderate"

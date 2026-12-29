@@ -44,9 +44,27 @@ def _compute_adjustment(store: Store, payload: FeedbackRequest) -> Adjustment:
     return adjustment
 
 
+EVALUATION_FIELDS = ("rating", "comment", "perceived_intensity", "willing_to_repeat")
+
+
+def _reject_evaluation_fields(payload: FeedbackRequest) -> None:
+    """跳过的会话不接受对搭子的评价字段。"""
+    if payload.tags:
+        raise ApiError("INVALID_REQUEST", "completed=false 时不接受 tags")
+    for name in EVALUATION_FIELDS:
+        if getattr(payload, name) is not None:
+            raise ApiError("INVALID_REQUEST", f"completed=false 时不接受 {name}")
+
+
 def submit(store: Store, payload: FeedbackRequest) -> dict[str, object]:
     if payload.user_id not in store.wearables:
         raise ApiError("USER_NOT_FOUND")
+    if payload.completed is False:
+        if not payload.skip_reason or not payload.skip_reason.strip():
+            raise ApiError(
+                "INVALID_REQUEST", "completed=false 时 skip_reason 必填"
+            )
+        _reject_evaluation_fields(payload)
     if payload.skip_reason is not None and payload.skip_reason not in SKIP_REASONS:
         raise ApiError("INVALID_REQUEST", "skip_reason 取值不在枚举内")
 

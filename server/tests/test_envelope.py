@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
+
+from server import routes
+from server.app import create_app
 
 
 def test_success_envelope(client: TestClient) -> None:
@@ -70,3 +74,21 @@ def test_cors_preflight(client: TestClient) -> None:
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "*"
     assert "GET" in response.headers["access-control-allow-methods"]
+
+
+def test_unexpected_error_carries_cors_header(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def boom(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(routes.state_service, "evaluate", boom)
+
+    with TestClient(create_app(), raise_server_exceptions=False) as test_client:
+        response = test_client.post(
+            "/api/v1/state/evaluate", json={"user_id": "demo_user_001"}
+        )
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "INTERNAL_ERROR"
+    assert response.headers["access-control-allow-origin"] == "*"
