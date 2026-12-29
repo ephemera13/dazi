@@ -58,6 +58,7 @@ def create_app(store: Store | None = None) -> FastAPI:
         return JSONResponse(
             status_code=500,
             content=error_body("INTERNAL_ERROR"),
+            headers={"Access-Control-Allow-Origin": "*"},
         )
 
     return app

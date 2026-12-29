@@ -102,3 +102,45 @@ def test_recommendation_title_matches_duration(client: TestClient) -> None:
         matched = re.search(r"(\d+) 分钟", action["title"])
         assert matched is not None
         assert int(matched.group(1)) == action["duration_minutes"]
+
+
+def test_skipped_feedback_requires_skip_reason(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/feedback",
+        json={
+            "user_id": "demo_user_002",
+            "session_id": "session-020",
+            "completed": False,
+        },
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_skipped_feedback_rejects_rating(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/feedback",
+        json={
+            "user_id": "demo_user_002",
+            "session_id": "session-021",
+            "completed": False,
+            "skip_reason": "too_tired",
+            "rating": 4,
+        },
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_skipped_feedback_accepts_skip_reason(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/feedback",
+        json={
+            "user_id": "demo_user_002",
+            "session_id": "session-022",
+            "completed": False,
+            "skip_reason": "too_tired",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["data"]["accepted"] is True
